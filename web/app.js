@@ -114,7 +114,9 @@
         client_id: id,
         response_type: 'code',
         redirect_uri: redirectUri,
-        state: session.s,
+        // The Client ID rides along in `state` so the page can finish even if Spotify's
+        // login returns to a different tab or browser (e.g. via the Spotify app).
+        state: session.s + '.' + id,
         code_challenge: session.c,
         code_challenge_method: 'S256',
         scope: SCOPES
@@ -134,14 +136,20 @@
       clearSession();
       return;
     }
-    var code = query.get('code'), state = query.get('state');
-    if (!session || !session.cid) {
+    var code = query.get('code'), state = query.get('state') || '';
+    var dot = state.indexOf('.');
+    var s3ds = dot > 0 ? state.slice(0, dot) : state;
+    var cid = dot > 0 ? state.slice(dot + 1) : (session && session.cid);
+    if (!isB64url(s3ds, 16, 64) || !isClientId(cid || '')) {
+      clearSession();
       fail('This sign-in expired', 'Start again from your 3DS: choose New QR code and scan it with this phone.');
       return;
     }
-    if (state !== session.s) {
+    // When this tab started the sign-in, it must be the same one. (A different tab or
+    // browser has no record of it; the 3DS still checks the state before accepting.)
+    if (session && session.s && session.s !== s3ds) {
       clearSession();
-      fail('Security check failed', 'This sign-in didn’t match the one started on your 3DS, so it was stopped.');
+      fail('Security check failed', 'This sign-in didn\u2019t match the one started on your 3DS, so it was stopped.');
       return;
     }
     if (!/^[A-Za-z0-9._~-]{16,1024}$/.test(code || '')) {
@@ -149,6 +157,10 @@
       fail('Unexpected reply from Spotify', 'Please try again.');
       return;
     }
+    session = session || {};
+    session.s = s3ds;
+    session.cid = cid;
+    session.t = Date.now();
     session.reply = 'S3DSP1;' + session.s + ';' + session.cid + ';' + code;
     saveSession(session);
     renderCode(session.reply);

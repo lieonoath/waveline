@@ -47,7 +47,11 @@ button.small { padding: 6px 14px; font-size: 14px; }
 canvas { display: block; margin: 8px auto 4px; border-radius: 10px; image-rendering: pixelated; }
 details summary { font-weight: 700; cursor: pointer; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
-details summary::before { content: "\25B8"; color: var(--coral); margin-right: 8px; display: inline-block; transition: transform .15s; }
+details summary::before {
+  content: ""; display: inline-block; width: 0; height: 0; margin: 0 10px 2px 2px; vertical-align: middle;
+  border-left: 7px solid var(--coral); border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  transition: transform .15s;
+}
 details[open] summary::before { transform: rotate(90deg); }
 details[open] summary { margin-bottom: 12px; }
 .copyrow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }

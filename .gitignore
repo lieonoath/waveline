@@ -9,3 +9,4 @@ release/
 s3ds-data/
 *.zip
 *.bundle
+__pycache__/

@@ -77,7 +77,7 @@ function lineReader(proc) {
   check(p.get('client_id') === clientId && p.get('response_type') === 'code', 'client_id and response_type');
   check(p.get('redirect_uri') === PAGE, 'redirect_uri is the page address');
   check(p.get('code_challenge') === challenge && p.get('code_challenge_method') === 'S256', 'PKCE challenge from the 3DS (S256)');
-  check(p.get('state') === state, 'state from the 3DS');
+  check(p.get('state') === state + '.' + clientId, 'state from the 3DS (+ Client ID for cross-tab returns)');
   check((p.get('scope') || '').includes('user-modify-playback-state'), 'playback scopes requested');
   check(!page.url().includes('code='), 'code removed from the address bar');
   if (shots) await page.screenshot({ path: path.join(shots, 'phone-3-code.png'), fullPage: true });
@@ -99,6 +99,17 @@ function lineReader(proc) {
   // Roughly what the 3DS camera sees: the code ~300 px tall in a 640x480 frame, slightly blurred.
   r = await decode(['-resize', '300x300', '-blur', '0x0.8', '-gravity', 'center', '-background', 'white', '-extent', '640x480'], 'vga');
   check(r.startsWith('REPLY OK'), 'still decodes at simulated 3DS camera resolution');
+
+  // Spotify returns to a different browser (e.g. via the Spotify app): no sessionStorage.
+  const other = await browser.newContext(devices['iPhone 13']);
+  const page3 = await other.newPage();
+  await page3.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}`);
+  check(await page3.isVisible('#view-code'), 'sign-in completes when the login returns to another browser');
+  await page3.locator('#qr').screenshot({ path: png });
+  r = await decode([], 'other');
+  check(r.startsWith('REPLY OK'), 'that code is accepted by the 3DS checks too');
+  await other.close();
+
   if (live) {
     host.stdin.write('exchange\n');
     r = await next();

@@ -1,27 +1,69 @@
-# Waveline
+<p align="center">
+  <img src="docs/images/hero.png" alt="Waveline: a Spotify Connect remote for Nintendo 3DS" width="100%">
+</p>
 
-A native Spotify Connect remote for the Nintendo 3DS, with synced lyrics, search, your library, the queue and device switching. You sign in with your phone (scan a QR code, log in on Spotify's site, then let the 3DS scan the code your phone shows) or with a Windows companion app. You never type a password on the 3DS.
+<p align="center">
+  <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <img src="https://img.shields.io/badge/platform-Nintendo%203DS-e4000f" alt="Platform: Nintendo 3DS">
+  <img src="https://img.shields.io/badge/license-MIT-7c5cff" alt="MIT license">
+  <a href="https://waveline3ds.github.io/"><img src="https://img.shields.io/badge/sign--in-waveline3ds.github.io-ff5c7a" alt="Sign-in page"></a>
+</p>
 
-![Waveline Setup](docs/images/setup-tool.png)
+<p align="center">
+  <b><a href="../../releases">Download</a></b> &nbsp;·&nbsp;
+  <a href="docs/INSTALL.md">Install guide</a> &nbsp;·&nbsp;
+  <a href="docs/AUTHENTICATION.md">How sign-in works</a> &nbsp;·&nbsp;
+  <a href="https://waveline3ds.github.io/">Sign-in page</a>
+</p>
 
-* **Users:** read [docs/INSTALL.md](docs/INSTALL.md).
-* **Security / login design:** read [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md).
+---
 
-The 3DS is a **controller only**. Audio plays on your other Spotify devices through Spotify Connect. Waveline does not stream, download or decrypt audio. Controlling playback requires **Spotify Premium** (a Spotify Web API rule).
+**Waveline** turns your 3DS into a remote for Spotify Connect. See what's playing in full-screen artwork, follow synced lyrics, search the catalogue, browse your library, manage the queue and move playback between your devices, all from the couch with a pocket-sized console.
 
-## Features
+> 🎧 Music plays on your phone, PC, speaker or TV. The 3DS is the remote. Controlling playback needs **Spotify Premium**.
 
-* **Home**: greeting, account, connection indicator, now-playing mini player, recently played shelf, shortcuts.
-* **Now Playing**: hero artwork with an artwork-tinted background, seek bar (drag), play/pause/skip, shuffle, repeat, like, volume, device and queue access.
-* **Lyrics** (LRCLIB): synced karaoke view on the top screen; bottom screen list with manual scroll, tap-to-seek, a FOLLOW button, timing offset and an unsynced fallback. Results are cached.
-* **Search**: songs, artists, albums and playlists in tabs, with paging, search history, suggestions from history and a result cache. Each result can be played, queued, or opened as album/artist/info.
-* **Library**: playlists, Liked Songs, albums, artists, recently played, filter, refresh button, SD cache for instant start. Album, playlist and artist detail pages.
-* **Connect**: device list, transfer playback, volume HUD (ZL/ZR), automatic recovery when no device is active.
-* **Queue** screen.
-* **Settings**: account (re-authenticate, disconnect, revoke help), lyrics, six accent colours, colours from album art, animations, clock, volume step, remappable buttons, cache management.
-* **Artwork**: JPEG decode with DCT scaling on the 3DS, memory and SD caches (LRU, 48 MB cap), fade-in.
-* **Networking**: three worker threads (player, content, artwork) with request coalescing. The UI never waits on the network.
-* **Error handling**: no Wi-Fi, login failure, expired or revoked tokens, no active device, Premium-only actions, HTTP 429 with Retry-After, timeouts, missing lyrics, broken artwork, and endpoints Spotify no longer allows.
+## ✨ Highlights
+
+| | |
+|---|---|
+| 🎵 **Now Playing** | Big artwork, colours that follow the album art, drag-to-seek, shuffle, repeat, like, volume |
+| 🎤 **Synced lyrics** | Karaoke-style lines from [LRCLIB](https://lrclib.net), tap a line to jump there, timing offset |
+| 🔍 **Search** | Songs, artists, albums and playlists, with history and suggestions |
+| 📚 **Library** | Playlists, Liked Songs, albums, artists, recently played, with filters and an offline cache |
+| 📡 **Spotify Connect** | Pick a device, transfer playback, ZL/ZR volume |
+| 🎮 **Made for 3DS** | Touch and buttons everywhere, remappable controls, six accent colours |
+| 🔐 **Private by design** | No password on the 3DS, no client secret, login encrypted per console |
+
+## 🚀 Get started
+
+1. **Install**: download `Waveline.cia` from [Releases](../../releases) and install it with **FBI**.
+2. **Create a free Spotify app** (one time) at the [developer dashboard](https://developer.spotify.com/dashboard). Add the Redirect URI `https://waveline3ds.github.io/`, tick **Web API**, and add your account under **User Management**.
+3. **Sign in with your phone**: in Waveline choose **Sign in with phone**, scan the code, log in on Spotify, then let the 3DS scan the code on your phone.
+
+<p align="center"><img src="docs/images/phone-signin.png" alt="Phone sign-in pages" width="560"></p>
+
+No phone camera? Use **Waveline-Setup.exe** on Windows (QR code over Wi-Fi, or save to the SD card). The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
+
+<p align="center"><img src="docs/images/setup-tool.png" alt="Waveline Setup for Windows" width="420"></p>
+
+## 🧩 Everything it does
+
+* **Home**: greeting, account, connection indicator, mini player, recently played shelf, shortcuts.
+* **Now Playing**: hero artwork with an artwork-tinted background, seek bar, transport, shuffle, repeat, like, volume, devices and queue.
+* **Lyrics**: synced view on the top screen; a bottom-screen list with manual scroll, tap-to-seek, a FOLLOW button, timing offset and a plain-text fallback. Results are cached.
+* **Search**: tabs with paging, history, suggestions and a result cache. Each result can be played, queued, or opened as album, artist or info.
+* **Library**: playlists, Liked Songs, albums, artists, recently played, filter, refresh, SD cache for instant start, plus album, playlist and artist pages.
+* **Connect**: device list, transfer playback, volume HUD, automatic recovery when no device is active.
+* **Settings**: account (re-authenticate, disconnect, revoke help), lyrics, accent colours, album-art colours, animations, clock, volume step, remappable buttons, cache management.
+* **Under the hood**: three network worker threads, so the UI never waits; on-device JPEG decoding with memory and SD caches; graceful handling of no Wi-Fi, expired or revoked logins, rate limits, timeouts and missing lyrics.
+
+## 📦 Releases
+
+Push a tag such as `v1.0.0` or `v1.0.0-beta2` and [GitHub Actions](.github/workflows/build.yml) builds Waveline from source in the devkitPro container, then publishes a release with `Waveline.cia` attached. Tags with a `-` are marked as pre-releases.
+
+```bash
+git tag v1.0.0-beta2 && git push origin v1.0.0-beta2
+```
 
 ## Repository layout
 
