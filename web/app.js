@@ -1,0 +1,207 @@
+// Waveline phone sign-in page.
+//
+// Flow (OAuth 2.0 Authorization Code + PKCE, RFC 7636):
+//   1. The 3DS shows a QR code: <this page>#v=1&c=<S256 challenge>&s=<state>[&id=<client id>]
+//      The PKCE verifier stays on the 3DS; this page never sees it.
+//   2. This page sends the user to Spotify's login with that challenge and state.
+//   3. Spotify redirects back here with ?code=...&state=...
+//   4. This page shows "S3DSP1;<state>;<client id>;<code>" as a QR code. The 3DS
+//      scans it and redeems the code together with its verifier.
+// No network requests are made from this page and nothing is sent anywhere.
+'use strict';
+
+(function () {
+  var SCOPES = [
+    'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
+    'user-read-recently-played', 'user-library-read', 'user-library-modify',
+    'playlist-read-private', 'playlist-read-collaborative', 'user-follow-read'
+  ].join(' ');
+  var SESSION_KEY = 's3ds-signin';
+  var CLIENT_KEY = 's3ds-client-id';
+  var MAX_AGE_MS = 20 * 60 * 1000;
+
+  var redirectUri = location.origin + location.pathname;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function show(id) {
+    ['view-landing', 'view-start', 'view-code', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
+  }
+
+  function fail(title, text) {
+    $('error-title').textContent = title;
+    $('error-text').textContent = text;
+    show('view-error');
+  }
+
+  function isClientId(s) { return /^[0-9a-fA-F]{32}$/.test(s); }
+  function isB64url(s, min, max) { return typeof s === 'string' && s.length >= min && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s); }
+
+  function loadSession() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      if (s && Date.now() - s.t < MAX_AGE_MS) return s;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function saveSession(s) { sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+  function clearSession() { sessionStorage.removeItem(SESSION_KEY); }
+
+  function storedClientId() {
+    try { return localStorage.getItem(CLIENT_KEY) || ''; } catch (e) { return ''; }
+  }
+  function rememberClientId(id) {
+    try { localStorage.setItem(CLIENT_KEY, id); } catch (e) { /* private mode */ }
+  }
+
+  // ---- guide ---------------------------------------------------------------------
+  $('redirect-uri').textContent = redirectUri;
+  $('copy').addEventListener('click', function () {
+    var done = function () { $('copy').textContent = 'Copied'; setTimeout(function () { $('copy').textContent = 'Copy'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(redirectUri).then(done, function () { selectText($('redirect-uri')); });
+    } else {
+      selectText($('redirect-uri'));
+    }
+  });
+  function selectText(el) {
+    var r = document.createRange();
+    r.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  // ---- step 1: opened from the 3DS QR code -----------------------------------------------
+  function startFromFragment(params) {
+    var c = params.get('c'), s = params.get('s'), id = params.get('id') || '';
+    if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id))) {
+      fail('This link is incomplete', 'Scan the QR code on your 3DS again with your camera app.');
+      return;
+    }
+    var session = { c: c, s: s, id: id, t: Date.now() };
+    saveSession(session);
+    // Keep the challenge out of the address bar and browser history.
+    history.replaceState(null, '', redirectUri);
+    renderStart(session);
+  }
+
+  function renderStart(session) {
+    show('view-start');
+    var input = $('client-id');
+    if (session.id) {
+      $('known-id').hidden = false;
+      $('ask-id').hidden = true;
+      $('guide').hidden = true;
+    } else {
+      $('known-id').hidden = true;
+      $('ask-id').hidden = false;
+      input.value = storedClientId();
+      if (!input.value) $('guide').open = true;
+    }
+    $('continue').onclick = function () {
+      var id = session.id || input.value.trim();
+      if (!isClientId(id)) {
+        $('id-hint').textContent = 'That doesn’t look like a Client ID. It is 32 letters and numbers, from your app’s Settings.';
+        $('id-hint').className = 'hint bad';
+        input.focus();
+        return;
+      }
+      if (!session.id) rememberClientId(id);
+      session.cid = id;
+      session.t = Date.now();
+      saveSession(session);
+      var q = new URLSearchParams({
+        client_id: id,
+        response_type: 'code',
+        redirect_uri: redirectUri,
+        state: session.s,
+        code_challenge: session.c,
+        code_challenge_method: 'S256',
+        scope: SCOPES
+      });
+      location.assign('https://accounts.spotify.com/authorize?' + q.toString());
+    };
+  }
+
+  // ---- step 2: back from Spotify --------------------------------------------------------
+  function handleCallback(query) {
+    var session = loadSession();
+    history.replaceState(null, '', redirectUri);   // remove ?code= from the address bar / history
+    var err = query.get('error');
+    if (err) {
+      if (err === 'access_denied') fail('Sign-in cancelled', 'You chose not to connect Waveline. Nothing was changed.');
+      else fail('Spotify reported a problem', 'Error: ' + err + '. Check that the Redirect URI in your Spotify app is exactly ' + redirectUri);
+      clearSession();
+      return;
+    }
+    var code = query.get('code'), state = query.get('state');
+    if (!session || !session.cid) {
+      fail('This sign-in expired', 'Start again from your 3DS: choose New QR code and scan it with this phone.');
+      return;
+    }
+    if (state !== session.s) {
+      clearSession();
+      fail('Security check failed', 'This sign-in didn’t match the one started on your 3DS, so it was stopped.');
+      return;
+    }
+    if (!/^[A-Za-z0-9._~-]{16,1024}$/.test(code || '')) {
+      clearSession();
+      fail('Unexpected reply from Spotify', 'Please try again.');
+      return;
+    }
+    session.reply = 'S3DSP1;' + session.s + ';' + session.cid + ';' + code;
+    saveSession(session);
+    renderCode(session.reply);
+  }
+
+  function renderCode(text) {
+    show('view-code');
+    $('guide').hidden = true;
+    var qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.LOW);
+    var canvas = $('qr');
+    var border = 4;
+    var cssSize = Math.min(window.innerWidth - 48, 420);
+    var dpr = window.devicePixelRatio || 1;
+    var px = Math.max(1, Math.floor(cssSize * dpr / (qr.size + border * 2)));
+    var full = px * (qr.size + border * 2);
+    canvas.width = full;
+    canvas.height = full;
+    canvas.style.width = (full / dpr) + 'px';
+    canvas.style.height = (full / dpr) + 'px';
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, full, full);
+    ctx.fillStyle = '#000000';
+    for (var y = 0; y < qr.size; y++)
+      for (var x = 0; x < qr.size; x++)
+        if (qr.getModule(x, y)) ctx.fillRect((x + border) * px, (y + border) * px, px, px);
+    canvas.dataset.modules = String(qr.size);
+    $('done').onclick = function () {
+      clearSession();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, full, full);
+      fail('All done', 'You can close this page. Enjoy Waveline!');
+      $('view-error').className = 'card';
+    };
+  }
+
+  // ---- routing ------------------------------------------------------------------------------
+  function route() {
+    var query = new URLSearchParams(location.search);
+    var frag = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (query.has('code') || query.has('error')) {
+      handleCallback(query);
+    } else if (frag.has('c')) {
+      $('guide').hidden = false;
+      startFromFragment(frag);
+    } else {
+      var existing = loadSession();
+      if (existing && existing.reply) renderCode(existing.reply);
+      else if (existing) renderStart(existing);
+      else show('view-landing');
+    }
+  }
+  // Scanning a new 3DS code while this tab is open only changes the #fragment.
+  window.addEventListener('hashchange', route);
+  route();
+})();

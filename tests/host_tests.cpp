@@ -1,0 +1,400 @@
+// Waveline - host-side tests for the portable core (no 3DS hardware needed)
+//
+// Build & run: tests/run_host_tests.sh   (add --live for network tests)
+#include "core/crypto.h"
+#include "core/paths.h"
+#include "core/util.h"
+#include "lyrics/lrclib.h"
+#include "networking/http.h"
+#include "spotify/api.h"
+#include "spotify/auth.h"
+#include "spotify/phonelogin.h"
+#include "spotify/types.h"
+
+#include <json-c/json.h>
+
+extern "C" {
+#include "qrcodegen.h"
+#include "quirc.h"
+}
+
+#include <iostream>
+#include <vector>
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+static int g_fail = 0, g_pass = 0;
+#define CHECK(cond)                                                                 \
+    do {                                                                            \
+        if (cond) g_pass++;                                                         \
+        else { g_fail++; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } \
+    } while (0)
+
+static void testUtil()
+{
+    CHECK(util::urlEncode("a b&c/é") == "a%20b%26c%2F%C3%A9");
+    CHECK(util::formatDuration(187000) == "3:07");
+    CHECK(util::formatDuration(3723000) == "1:02:03");
+    uint8_t d[] = {0xfb, 0xff, 0x00, 0x10};
+    CHECK(util::base64Encode(d, 4, true, false) == "-_8AEA");
+    std::vector<uint8_t> back;
+    CHECK(util::base64Decode("-_8AEA", back) && back.size() == 4 && back[0] == 0xfb && back[3] == 0x10);
+    CHECK(util::base64Decode("+/8AEA==", back) && back.size() == 4);
+    std::string s = "h\xC3\xA9llo";
+    CHECK(util::utf8Next(s, 1) == 3);
+    CHECK(util::utf8Prev(s, 3) == 1);
+    CHECK(util::containsCI("Hello World", "WORLD"));
+}
+
+static void testLrc()
+{
+    // Synthetic LRC (placeholder text) covering the syntax variants we accept.
+    std::string lrc =
+        "[ar:Test]\n[offset:+500]\n"
+        "[00:01.00]line one\r\n"
+        "[00:05.5][00:20.250]repeated line\n"
+        "[00:10:40]colon fraction\n"
+        "[01:02]no fraction\n"
+        "[xx:yy]bogus\n";
+    std::vector<lyrics::Line> lines;
+    CHECK(lyrics::parseLrc(lrc, lines));
+    CHECK(lines.size() == 5);
+    CHECK(lines[0].timeMs == 500 && lines[0].text == "line one");
+    CHECK(lines[1].timeMs == 5000 && lines[1].text == "repeated line");
+    CHECK(lines[2].timeMs == 9900);
+    CHECK(lines[3].timeMs == 19750);
+    CHECK(lines[4].timeMs == 61500);
+
+    lyrics::Lyrics l;
+    l.status = lyrics::Status::Synced;
+    l.lines = lines;
+    CHECK(l.lineAt(0) == -1);
+    CHECK(l.lineAt(500) == 0);
+    CHECK(l.lineAt(9000) == 1);
+    CHECK(l.lineAt(100000) == 4);
+
+    auto plain = lyrics::parsePlain("\nfirst\n\nsecond\n\n");
+    CHECK(plain.size() == 3 && plain[0].text == "first" && plain[2].text == "second");
+    CHECK(lyrics::simplifyTitle("Song - Remastered 2011") == "Song");
+    CHECK(lyrics::simplifyTitle("Song (feat. Someone)") == "Song");
+}
+
+static void testParsing()
+{
+    // 2026 playlist schema: "items" replaces "tracks"; entries use "item".
+    const char* pl =
+        "{\"id\":\"p1\",\"uri\":\"spotify:playlist:p1\",\"name\":\"Mix\",\"owner\":{\"id\":\"u\",\"display_name\":\"U\"},"
+        "\"images\":[{\"url\":\"L\",\"width\":640},{\"url\":\"M\",\"width\":300},{\"url\":\"S\",\"width\":60}],"
+        "\"items\":{\"total\":42}}";
+    util::Json j(util::jparse(pl));
+    spotify::Playlist p;
+    CHECK(spotify::parsePlaylist(j.get(), p));
+    CHECK(p.totalTracks == 42 && p.ownerName == "U");
+    CHECK(p.images.large == "L" && p.images.medium == "M" && p.images.small == "M");
+
+    const char* legacy = "{\"id\":\"p2\",\"name\":\"Old\",\"tracks\":{\"total\":7},\"images\":[{\"url\":\"X\",\"width\":null}]}";
+    util::Json j2(util::jparse(legacy));
+    CHECK(spotify::parsePlaylist(j2.get(), p) && p.totalTracks == 7 && p.images.small == "X");
+
+    const char* pb =
+        "{\"device\":{\"id\":\"d\",\"name\":\"Phone\",\"type\":\"Smartphone\",\"is_active\":true,\"volume_percent\":55,"
+        "\"supports_volume\":false},\"shuffle_state\":true,\"repeat_state\":\"context\",\"progress_ms\":1000,"
+        "\"is_playing\":true,\"currently_playing_type\":\"track\",\"actions\":{\"disallows\":{\"seeking\":true}},"
+        "\"item\":{\"id\":\"t\",\"uri\":\"spotify:track:t\",\"name\":\"Song\",\"duration_ms\":200000,"
+        "\"artists\":[{\"id\":\"a1\",\"name\":\"A\"},{\"id\":\"a2\",\"name\":\"B\"}],"
+        "\"album\":{\"id\":\"al\",\"name\":\"Album\",\"images\":[{\"url\":\"big\",\"width\":640}]}}}";
+    util::Json j3(util::jparse(pb));
+    spotify::PlaybackState s;
+    CHECK(spotify::parsePlayback(j3.get(), s, 1000));
+    CHECK(s.hasPlayback && s.isPlaying && s.shuffle && s.repeat == "context");
+    CHECK(s.device.volume == 55 && !s.device.supportsVolume);
+    CHECK(!s.canSeek && s.canPause);
+    CHECK(s.track.artistLine() == "A, B" && s.track.albumName == "Album");
+    CHECK(s.progressNow(3000) == 3000);
+    CHECK(s.progressNow(999999) == 200000);
+
+    spotify::PlaybackState none;
+    CHECK(spotify::parsePlayback(nullptr, none, 5) && !none.hasPlayback);
+}
+
+static void testCrypto()
+{
+    uint8_t key[32], nonce[12];
+    CHECK(crypto::randomBytes(key, 32) && crypto::randomBytes(nonce, 12));
+    std::vector<uint8_t> ct;
+    CHECK(crypto::gcmEncrypt(key, nonce, "aad", "secret payload", ct));
+    std::string pt;
+    CHECK(crypto::gcmDecrypt(key, nonce, "aad", ct.data(), ct.size(), pt) && pt == "secret payload");
+    ct[0] ^= 1;
+    CHECK(!crypto::gcmDecrypt(key, nonce, "aad", ct.data(), ct.size(), pt));
+
+    uint8_t h[32];
+    crypto::sha256((const uint8_t*)"abc", 3, h);
+    CHECK(util::hex(h, 4) == "ba7816bf");
+}
+
+static void testHandoff()
+{
+    uint8_t key[32];
+    crypto::randomBytes(key, 32);
+    std::string sid = "AbCdEfGhIjKlMnOpQrStUv";
+    std::string qr = "S3DS1;192.168.1.20:41234;" + sid + ";" + util::base64Encode(key, 32, true, false);
+    std::string url, gotSid;
+    uint8_t gotKey[32];
+    CHECK(spotify::Auth::parseHandoffQr(qr, url, gotSid, gotKey));
+    CHECK(url == "http://192.168.1.20:41234/handoff/" + sid);
+    CHECK(memcmp(key, gotKey, 32) == 0);
+    CHECK(!spotify::Auth::parseHandoffQr("S3DS1;evil.example.com:80;" + sid + ";AAAA", url, gotSid, gotKey));
+    CHECK(!spotify::Auth::parseHandoffQr("hello", url, gotSid, gotKey));
+
+    // Build a body exactly like the Windows utility does and decrypt it.
+    uint8_t nonce[12];
+    crypto::randomBytes(nonce, 12);
+    std::vector<uint8_t> ct;
+    std::string plain = "{\"client_id\":\"abc\",\"refresh_token\":\"rt\"}";
+    crypto::gcmEncrypt(key, nonce, "S3DS-handoff-v1|" + sid, plain, ct);
+    std::string body = "{\"v\":1,\"nonce\":\"" + util::base64Encode(nonce, 12) + "\",\"data\":\"" +
+                       util::base64Encode(ct.data(), ct.size()) + "\"}";
+    std::string out;
+    CHECK(spotify::Auth::decryptHandoff(body, sid, key, out) && out == plain);
+    CHECK(!spotify::Auth::decryptHandoff(body, "WrongSessionIdWrongSess", key, out));
+}
+
+static void testAccountStore()
+{
+    auto& a = spotify::Auth::get();
+    std::string err;
+    CHECK(!a.importJson("{\"client_id\":\"abc\"}", err));
+    CHECK(a.importJson("{\"client_id\":\"0123456789abcdef0123456789abcdef\",\"refresh_token\":\"AQD-test\","
+                       "\"display_name\":\"Tester\"}", err));
+    CHECK(a.state() == spotify::AuthState::Ready);
+    std::string raw;
+    CHECK(util::readFile(paths::account(), raw));
+    CHECK(raw.find("AQD-test") == std::string::npos);   // never stored in plaintext
+    CHECK(raw.compare(0, 4, "S3DA") == 0);
+    a.signOut();
+    CHECK(a.state() == spotify::AuthState::SignedOut && !util::fileExists(paths::account()));
+}
+
+static void testLiveLyrics()
+{
+    // Reports status and line counts only.
+    struct { const char* t; const char* a; const char* al; int ms; } cases[] = {
+        {"Bohemian Rhapsody", "Queen", "A Night at the Opera", 354000},
+        {"Blinding Lights", "The Weeknd", "After Hours", 200000},
+        {"Clair de Lune", "Claude Debussy", "", 300000},
+        {"zzqx nonexistent song", "Nobody Atall", "", 123000},
+    };
+    for (auto& c : cases) {
+        lyrics::Query q{"", c.t, c.a, c.al, c.ms};
+        uint64_t t0 = util::nowMs();
+        lyrics::Lyrics l = lyrics::fetch(q);
+        printf("  lrclib %-24s status=%d lines=%zu src=%s (%llums)\n", c.t, (int)l.status, l.lines.size(),
+               l.source.c_str(), (unsigned long long)(util::nowMs() - t0));
+    }
+}
+
+static void testLiveSpotifyUnauth()
+{
+    // Without credentials the API layer must fail cleanly as SignedOut.
+    spotify::PlaybackState s;
+    spotify::ApiError e;
+    CHECK(!spotify::api::playback(s, e) && e.kind == spotify::ErrKind::SignedOut);
+    // And Spotify itself must reject an invalid token with 401 (reachability).
+    net::HttpRequest r;
+    r.url = "https://api.spotify.com/v1/me";
+    r.headers.push_back("Authorization: Bearer invalid");
+    auto resp = net::threadClient().perform(r);
+    printf("  api.spotify.com /v1/me with bogus token -> HTTP %d\n", resp.status);
+    CHECK(resp.status == 401);
+    net::HttpRequest t;
+    t.method = "POST";
+    t.url = "https://accounts.spotify.com/api/token";
+    t.headers.push_back("Content-Type: application/x-www-form-urlencoded");
+    t.body = "grant_type=refresh_token&refresh_token=bogus&client_id=00000000000000000000000000000000";
+    auto tr = net::threadClient().perform(t);
+    util::Json tj(util::jparse(tr.body));
+    printf("  accounts.spotify.com token refresh with bogus creds -> HTTP %d error=%s\n", tr.status,
+           util::jstr(tj.get(), "error").c_str());
+    CHECK(tr.status == 400);
+}
+
+// Cross-implementation check: fetch a handoff served by the Windows setup tool
+// (Waveline-Setup.exe --handoff-test) and decrypt it with the 3DS code path.
+static int handoffClient(const std::string& qr)
+{
+    std::string url, sid, plain;
+    uint8_t key[32];
+    if (!spotify::Auth::parseHandoffQr(qr, url, sid, key)) { printf("handoff: bad QR\n"); return 1; }
+    net::HttpRequest req;
+    req.url = url;
+    req.timeoutMs = 10000;
+    auto resp = net::threadClient().perform(req);
+    bool ok = resp.status == 200 && spotify::Auth::decryptHandoff(resp.body, sid, key, plain);
+    util::Json j(util::jparse(plain));
+    bool fields = j && util::jstr(j.get(), "refresh_token") == "AQD-handoff-test-token" &&
+                  util::jstr(j.get(), "client_id") == "0123456789abcdef0123456789abcdef";
+    auto again = net::threadClient().perform(req);
+    printf("handoff: first GET HTTP %d, decrypt %s, fields %s; second GET HTTP %d (expect 410 or 0=closed)\n", resp.status,
+           ok ? "ok" : "FAILED", fields ? "ok" : "FAILED", again.status);
+    // tampering: flip the key and confirm authentication fails
+    key[0] ^= 1;
+    std::string junk;
+    bool tamper = !spotify::Auth::decryptHandoff(resp.body, sid, key, junk);
+    printf("handoff: wrong key rejected: %s\n", tamper ? "yes" : "NO");
+    net::releaseThreadClient();
+    return ok && fields && (again.status == 410 || again.status == 0) && tamper ? 0 : 1;
+}
+
+// ---- phone sign-in ------------------------------------------------------------------
+static bool decodeGray(const std::vector<uint8_t>& gray, int w, int h, std::string& out)
+{
+    struct quirc* q = quirc_new();
+    if (!q || quirc_resize(q, w, h) < 0) return false;
+    int qw, qh;
+    memcpy(quirc_begin(q, &qw, &qh), gray.data(), (size_t)w * h);
+    quirc_end(q);
+    bool ok = false;
+    for (int i = 0; i < quirc_count(q) && !ok; i++) {
+        struct quirc_code code;
+        struct quirc_data data;
+        quirc_extract(q, i, &code);
+        if (quirc_decode(&code, &data) == QUIRC_SUCCESS) {
+            out.assign((const char*)data.payload, (size_t)data.payload_len);
+            ok = true;
+        }
+    }
+    quirc_destroy(q);
+    return ok;
+}
+
+// Renders text the way the 3DS does (qrcodegen, ECC M) and decodes it with quirc.
+static bool roundTripQr(const std::string& text, int cell, std::string& out)
+{
+    static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+    if (!qrcodegen_encodeText(text.c_str(), tmp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN,
+                              qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true))
+        return false;
+    int n = qrcodegen_getSize(qr), size = (n + 8) * cell;
+    std::vector<uint8_t> img((size_t)size * size, 255);
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            int mx = x / cell - 4, my = y / cell - 4;
+            if (mx >= 0 && my >= 0 && mx < n && my < n && qrcodegen_getModule(qr, mx, my)) img[(size_t)y * size + x] = 0;
+        }
+    return decodeGray(img, size, size, out);
+}
+
+static void testPhoneLogin()
+{
+    using namespace spotify;
+    phone::Session s;
+    CHECK(phone::begin("https://example.github.io/s3ds/", "", s));
+    CHECK(s.verifier.size() == 64 && s.state.size() == 22 && s.challenge.size() == 43);
+    uint8_t h[32];
+    crypto::sha256((const uint8_t*)s.verifier.data(), s.verifier.size(), h);
+    CHECK(util::base64Encode(h, 32, true, false) == s.challenge);   // S256
+    std::string url = phone::startUrl(s);
+    CHECK(url == "https://example.github.io/s3ds/#v=1&c=" + s.challenge + "&s=" + s.state);
+    CHECK(url.find(s.verifier) == std::string::npos);                // verifier never leaves the console
+    std::string decoded;
+    CHECK(roundTripQr(url, 3, decoded) && decoded == url);
+
+    phone::Session k;
+    phone::begin("https://example.github.io/s3ds/", "0123456789abcdef0123456789ABCDEF", k);
+    CHECK(phone::startUrl(k).find("&id=0123456789abcdef0123456789ABCDEF") != std::string::npos);
+    phone::Session bad;
+    phone::begin("https://x/", "not-a-client-id", bad);
+    CHECK(bad.clientId.empty());
+
+    std::string cid, code, err;
+    std::string cidOk = "0123456789abcdef0123456789abcdef", codeOk = std::string(240, 'A') + "-_x";
+    CHECK(phone::isReply("S3DSP1;a;b;c") && !phone::isReply("S3DS1;1.2.3.4:5;x;y"));
+    CHECK(phone::parseReply("S3DSP1;" + s.state + ";" + cidOk + ";" + codeOk, s, cid, code, err) && cid == cidOk &&
+          code == codeOk);
+    CHECK(!phone::parseReply("S3DSP1;wrongstatewrongstate1;" + cidOk + ";" + codeOk, s, cid, code, err));
+    CHECK(!phone::parseReply("S3DSP1;" + s.state + ";nothex;" + codeOk, s, cid, code, err));
+    CHECK(!phone::parseReply("S3DSP1;" + s.state + ";" + cidOk + ";bad code with spaces", s, cid, code, err));
+    CHECK(!phone::parseReply("S3DSP1;" + s.state + ";" + cidOk, s, cid, code, err));
+    CHECK(!phone::parseReply("S3DSP1;" + k.state + ";" + cidOk + ";" + codeOk, k, cid, code, err));   // id mismatch
+    phone::Session none;
+    CHECK(!phone::parseReply("S3DSP1;" + s.state + ";" + cidOk + ";" + codeOk, none, cid, code, err));
+    s.wipe();
+    CHECK(!s.active() && s.verifier.empty());
+}
+
+static std::vector<uint8_t> readPgm(const char* path, int& w, int& h)
+{
+    std::vector<uint8_t> px;
+    FILE* f = fopen(path, "rb");
+    if (!f) return px;
+    int maxv = 0;
+    if (fscanf(f, "P5 %d %d %d", &w, &h, &maxv) == 3 && maxv == 255) {
+        fgetc(f);
+        px.resize((size_t)w * h);
+        if (fread(px.data(), 1, px.size(), f) != px.size()) px.clear();
+    }
+    fclose(f);
+    return px;
+}
+
+// End-to-end driver used by tests/phone_e2e.js:
+//   prints the start URL, then reads lines "decode <pgm>" from stdin and checks the reply.
+static int phoneE2E(const std::string& pageUrl, bool live)
+{
+    spotify::phone::Session s;
+    if (!spotify::phone::begin(pageUrl, "", s)) return 1;
+    printf("START %s\n", spotify::phone::startUrl(s).c_str());
+    printf("STATE %s\n", s.state.c_str());
+    fflush(stdout);
+    std::string line, lastCid, lastCode;
+    while (std::getline(std::cin, line)) {
+        if (line == "exchange") {
+            // A made-up code must be refused by Spotify with a friendly message.
+            std::string err;
+            bool done = live && !lastCode.empty() && spotify::phone::complete(s, lastCid, lastCode, err);
+            printf("EXCHANGE %s err=%s\n", done ? "UNEXPECTED_SUCCESS" : "refused", err.c_str());
+            fflush(stdout);
+            continue;
+        }
+        if (line.rfind("decode ", 0) != 0) continue;
+        int w = 0, h = 0;
+        auto px = readPgm(line.substr(7).c_str(), w, h);
+        std::string text, cid, code, err;
+        if (px.empty() || !decodeGray(px, w, h, text)) { printf("DECODE_FAIL\n"); fflush(stdout); continue; }
+        bool ok = spotify::phone::parseReply(text, s, cid, code, err);
+        if (ok) { lastCid = cid; lastCode = code; }
+        printf("REPLY %s cid=%s codelen=%zu err=%s\n", ok ? "OK" : "REJECTED", cid.c_str(), code.size(), err.c_str());
+        fflush(stdout);
+    }
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc > 2 && strcmp(argv[1], "--handoff") == 0) return handoffClient(argv[2]);
+    if (argc > 2 && strcmp(argv[1], "--phone-e2e") == 0) {
+        paths::ensureDirs();
+        net::httpGlobalInit();
+        return phoneE2E(argv[2], argc > 3 && strcmp(argv[3], "--live") == 0);
+    }
+    bool live = argc > 1 && strcmp(argv[1], "--live") == 0;
+    paths::ensureDirs();
+    net::httpGlobalInit();
+    testUtil();
+    testLrc();
+    testParsing();
+    testCrypto();
+    testHandoff();
+    testAccountStore();
+    testPhoneLogin();
+    if (live) {
+        testLiveSpotifyUnauth();
+        testLiveLyrics();
+    }
+    net::releaseThreadClient();
+    printf("host tests: %d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}

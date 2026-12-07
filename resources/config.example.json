@@ -1,0 +1,8 @@
+{
+  "_note": "EXAMPLE ONLY. Waveline Setup (Windows) writes the real file for you as SD:/3ds/Waveline/config.json. Waveline imports it, stores it encrypted for that console and deletes the plain file.",
+  "version": 1,
+  "client_id": "YOUR_32_CHARACTER_SPOTIFY_CLIENT_ID",
+  "refresh_token": "REPLACE_ME",
+  "display_name": "Your Spotify name",
+  "created": "2026-01-01T00:00:00Z"
+}

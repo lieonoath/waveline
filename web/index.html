@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b11">
+<title>Waveline sign-in</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <img src="icon.png" alt="" width="44" height="44">
+    <div>
+      <h1>Waveline</h1>
+      <p>Sign in on your phone, then scan the code with your 3DS.</p>
+    </div>
+  </header>
+
+  <noscript><section class="card error">This page needs JavaScript to sign you in.</section></noscript>
+
+  <!-- Shown when opened directly (not from a 3DS QR code) -->
+  <section id="view-landing" class="card" hidden>
+    <h2>Start on your 3DS</h2>
+    <ol class="steps">
+      <li>Open <b>Waveline</b> and choose <b>Sign in with phone</b>.</li>
+      <li>Scan the QR code on the 3DS top screen with this phone's camera.</li>
+      <li>This page opens again and takes you to Spotify's login.</li>
+    </ol>
+    <p class="muted">You can create your Spotify app (below) now if you like, so it's ready.</p>
+  </section>
+
+  <!-- Opened from the 3DS: choose / confirm the Client ID -->
+  <section id="view-start" class="card" hidden>
+    <h2>Connect your Spotify account</h2>
+    <div id="known-id" hidden>
+      <p>Everything's ready. You'll log in on Spotify's own website. Waveline never sees your password.</p>
+    </div>
+    <div id="ask-id" hidden>
+      <label for="client-id">Your Spotify app's Client ID</label>
+      <input id="client-id" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             maxlength="64" placeholder="32 letters and numbers">
+      <p class="hint" id="id-hint">Don't have one yet? Follow <b>First time?</b> below. It takes about 2 minutes.</p>
+    </div>
+    <button id="continue" class="primary">Continue to Spotify</button>
+    <p class="muted small">Spotify Premium is needed to control playback.</p>
+  </section>
+
+  <!-- Back from Spotify: show the code for the 3DS camera -->
+  <section id="view-code" class="card center" hidden>
+    <h2>Almost done!</h2>
+    <p>On your 3DS press <b>A&nbsp;Scan phone's code</b> and point the camera at this code.</p>
+    <canvas id="qr" width="10" height="10" aria-label="Sign-in code for your 3DS"></canvas>
+    <ul class="tips">
+      <li>Turn your screen brightness up.</li>
+      <li>Hold the phone 15–25&nbsp;cm (6–10&nbsp;in) from the 3DS camera.</li>
+      <li>The code works once and expires in a few minutes.</li>
+    </ul>
+    <button id="done" class="secondary">I'm signed in. Clear this page</button>
+  </section>
+
+  <section id="view-error" class="card error" hidden>
+    <h2 id="error-title">Something went wrong</h2>
+    <p id="error-text"></p>
+    <p class="muted">On your 3DS choose <b>New QR code</b> and scan it again.</p>
+  </section>
+
+  <!-- One-time Spotify app setup guide -->
+  <details id="guide" class="card">
+    <summary>First time? Create your free Spotify app</summary>
+    <ol class="steps">
+      <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a> and log in. Accept the terms if asked.</li>
+      <li>Tap <b>Create app</b>. Name and description can be anything, e.g. “My 3DS”.</li>
+      <li>Under <b>Redirect URIs</b> add exactly this address:
+        <div class="copyrow"><code id="redirect-uri"></code><button id="copy" class="secondary small">Copy</button></div>
+      </li>
+      <li>Tick <b>Web API</b>, accept the terms and tap <b>Save</b>.</li>
+      <li>Open the app's <b>Settings</b> and copy the <b>Client ID</b> into the box above. (You never need the Client Secret.)</li>
+      <li>Under <b>User Management</b>, add the name and email of each Spotify account that will use this 3DS (up to 5).</li>
+    </ol>
+  </details>
+
+  <footer>
+    <p>This page runs entirely on your phone. It has no server, stores nothing online and
+       never receives your password or Spotify tokens. Remove access anytime at
+       <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">spotify.com/account/apps</a>.</p>
+    <p>Not affiliated with Spotify or Nintendo.</p>
+  </footer>
+</main>
+<script src="qrcodegen.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
