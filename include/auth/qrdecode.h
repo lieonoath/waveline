@@ -27,10 +27,14 @@ public:
     void reset();
     // gray: w*h luma. Decodes at full or half resolution.
     bool decode(const uint8_t* gray, bool half, std::string& out);
+    // Same, straight from the camera's RGB565 frame (w*h pixels): converts to luma
+    // directly into quirc's buffer, without an intermediate grayscale copy.
+    bool decodeRgb565(const uint16_t* px, bool half, std::string& out);
     const Stats& stats() const { return stats_; }
     void clearStats() { stats_ = Stats(); }
 
 private:
+    bool finish(void* q, std::string& out);
     void* full_ = nullptr;
     void* half_ = nullptr;
     int w_ = 0, h_ = 0;

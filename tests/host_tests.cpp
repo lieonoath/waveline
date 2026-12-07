@@ -281,6 +281,31 @@ static bool roundTripQr(const std::string& text, int cell, std::string& out)
     return decodeGray(img, size, size, out);
 }
 
+// The 3DS decodes straight from the camera's RGB565 frames: check that path at both resolutions.
+static void testRgb565Decode()
+{
+    static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+    const char* text = "S3D21aWXYZ0123456789abcdefghijklmnopqrstuvwxyzABC";
+    CHECK(qrcodegen_encodeText(text, tmp, qr, qrcodegen_Ecc_LOW, 1, 40, qrcodegen_Mask_AUTO, true));
+    int n = qrcodegen_getSize(qr), cell = 7, W = 640, H = 480;
+    int ox = (W - n * cell) / 2, oy = (H - n * cell) / 2;
+    std::vector<uint16_t> px(W * H);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            int mx = (x - ox) / cell, my = (y - oy) / cell;
+            bool dark = x >= ox && y >= oy && mx < n && my < n && qrcodegen_getModule(qr, mx, my);
+            // Dark modules: dim bluish; light: warm white (the camera's colour cast).
+            px[y * W + x] = dark ? (uint16_t)((3 << 11) | (6 << 5) | 8) : (uint16_t)((30 << 11) | (58 << 5) | 25);
+        }
+    auth::QrDecoder d;
+    CHECK(d.init(W, H));
+    std::string out;
+    CHECK(d.decodeRgb565(px.data(), true, out) && out == text);
+    out.clear();
+    CHECK(d.decodeRgb565(px.data(), false, out) && out == text);
+    CHECK(d.stats().frames == 2 && d.stats().seen == 2 && d.stats().unreadable == 0);
+}
+
 static void testReplyAssembler()
 {
     using namespace spotify;
@@ -458,6 +483,7 @@ int main(int argc, char** argv)
     testAccountStore();
     testPhoneLogin();
     testReplyAssembler();
+    testRgb565Decode();
     if (live) {
         testLiveSpotifyUnauth();
         testLiveLyrics();

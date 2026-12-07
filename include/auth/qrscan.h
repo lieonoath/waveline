@@ -2,8 +2,8 @@
 //
 // The camera streams 640x480 frames into two alternating buffers; the next
 // transfer is armed as soon as a frame lands, so capture never stalls. QR
-// decoding runs on a separate thread (the New 3DS's extra core when
-// available) on a copy of the latest frame, keeping the preview smooth.
+// decoding runs on a separate thread (core 2 on New 3DS, core 1 on Old 3DS)
+// on a copy of the latest frame, keeping the preview smooth.
 // Buffer errors and stalls restart capture automatically.
 #pragma once
 
@@ -40,7 +40,8 @@ private:
     uint16_t* decodeBuf_ = nullptr;
     int cur_ = 0;
     QrDecoder decoder_;
-    uint8_t* gray_ = nullptr;
+    u32 oldCpuLimit_ = 0;
+    bool cpuLimitSet_ = false;
     QrDecoder::Stats stats_;
     uint32_t transferBytes_ = 0;
     Handle recvEvent_ = 0;

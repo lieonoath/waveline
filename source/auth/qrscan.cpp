@@ -27,8 +27,7 @@ bool QrScanner::start(std::string& err)
     if (running_) return true;
     for (auto& b : camBuf_) b = (uint16_t*)malloc(kFrameBytes);
     decodeBuf_ = (uint16_t*)malloc(kFrameBytes);
-    gray_ = (uint8_t*)malloc(W * H);
-    if (!camBuf_[0] || !camBuf_[1] || !decodeBuf_ || !gray_ || !decoder_.init(W, H)) {
+    if (!camBuf_[0] || !camBuf_[1] || !decodeBuf_ || !decoder_.init(W, H)) {
         err = "Not enough memory for the camera.";
         stop();
         return false;
@@ -55,7 +54,18 @@ bool QrScanner::start(std::string& err)
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     bool n3ds = false;
     APT_CheckNew3DS(&n3ds);
-    if (n3ds) thread_ = threadCreate(decoderMain, this, 64 * 1024, prio + 1, 2, false);
+    if (n3ds) {
+        thread_ = threadCreate(decoderMain, this, 64 * 1024, prio + 1, 2, false);
+    } else {
+        // Old 3DS: borrow the system core (core 1) while scanning instead of sharing
+        // the UI's core. The app's share of core 1 is restored in stop().
+        u32 old = 0;
+        if (R_SUCCEEDED(APT_GetAppCpuTimeLimit(&old)) && R_SUCCEEDED(APT_SetAppCpuTimeLimit(80))) {
+            oldCpuLimit_ = old;
+            cpuLimitSet_ = true;
+            thread_ = threadCreate(decoderMain, this, 64 * 1024, prio + 1, 1, false);
+        }
+    }
     if (!thread_) thread_ = threadCreate(decoderMain, this, 64 * 1024, prio + 1, -2, false);
     if (!thread_) { err = "Couldn't start the QR decoder."; stop(); return false; }
 
@@ -131,8 +141,10 @@ void QrScanner::stop()
     }
     running_ = false;
     decoder_.reset();
-    free(gray_);
-    gray_ = nullptr;
+    if (cpuLimitSet_) {
+        APT_SetAppCpuTimeLimit(oldCpuLimit_);
+        cpuLimitSet_ = false;
+    }
     for (auto& b : camBuf_) { free(b); b = nullptr; }
     free(decodeBuf_);
     decodeBuf_ = nullptr;
@@ -144,19 +156,14 @@ void QrScanner::decoderMain(void* self) { static_cast<QrScanner*>(self)->decodeL
 
 void QrScanner::decodeLoop()
 {
-    bool half = true;
+    // Mostly half resolution (fast, noise-averaging); every 4th frame at full
+    // resolution for small or distant codes (see qrdecode.h).
+    unsigned n = 0;
     for (;;) {
         LightEvent_Wait(&wake_);
         if (quit_) break;
-        for (int i = 0; i < W * H; i++) {
-            uint16_t p = decodeBuf_[i];
-            int r = ((p >> 11) & 0x1F) << 3, g = ((p >> 5) & 0x3F) << 2, b = (p & 0x1F) << 3;
-            gray_[i] = (uint8_t)((77 * r + 150 * g + 29 * b) >> 8);   // BT.601 luma
-        }
-        // Alternate half and full resolution (see qrdecode.h).
         std::string found;
-        decoder_.decode(gray_, half, found);
-        half = !half;
+        decoder_.decodeRgb565(decodeBuf_, (n++ & 3) != 3, found);
         LightLock_Lock(&lock_);
         if (!found.empty() && !hasResult_) {
             result_ = found;

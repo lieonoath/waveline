@@ -46,6 +46,41 @@ bool QrDecoder::decode(const uint8_t* gray, bool half, std::string& out)
     } else {
         for (int i = 0; i < qw * qh; i++) img[i] = gray[i];
     }
+    return finish(q, out);
+}
+
+namespace {
+// BT.601 luma from RGB565, scaled to 0..255.
+inline int luma565(uint16_t p)
+{
+    return (((p >> 11) & 0x1F) * 616 + ((p >> 5) & 0x3F) * 600 + (p & 0x1F) * 232) >> 8;
+}
+} // namespace
+
+bool QrDecoder::decodeRgb565(const uint16_t* px, bool half, std::string& out)
+{
+    if (!full_) return false;
+    struct quirc* q = (struct quirc*)(half ? half_ : full_);
+    int qw = 0, qh = 0;
+    uint8_t* img = quirc_begin(q, &qw, &qh);
+    if (half) {
+        for (int y = 0; y < qh; y++) {
+            const uint16_t* r0 = px + (2 * y) * w_;
+            const uint16_t* r1 = r0 + w_;
+            uint8_t* d = img + y * qw;
+            for (int x = 0; x < qw; x++)
+                d[x] = (uint8_t)((luma565(r0[2 * x]) + luma565(r0[2 * x + 1]) + luma565(r1[2 * x]) +
+                                  luma565(r1[2 * x + 1]) + 2) >> 2);
+        }
+    } else {
+        for (int i = 0; i < qw * qh; i++) img[i] = (uint8_t)luma565(px[i]);
+    }
+    return finish(q, out);
+}
+
+bool QrDecoder::finish(void* qp, std::string& out)
+{
+    struct quirc* q = (struct quirc*)qp;
     quirc_end(q);
     stats_.frames++;
     int n = quirc_count(q);
