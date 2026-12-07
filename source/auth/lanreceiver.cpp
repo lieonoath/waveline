@@ -8,14 +8,15 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 
 namespace auth {
 
 namespace {
-const uint16_t kFirstPort = 47850;
-const int kPortCount = 10;
+// Port 80 first, so the address to type is just the IP; then a fixed fallback range.
+const uint16_t kPorts[] = {80, 47850, 47851, 47852, 47853, 47854, 47855, 47856, 47857, 47858, 47859};
 const size_t kMaxRequest = 4096;
 const int kReadTimeoutMs = 400;   // browsers sometimes open idle "preconnect" sockets
 
@@ -84,33 +85,39 @@ void sendAll(int fd, const std::string& s)
     }
 }
 
-void respond(int fd, int status, const std::string& body)
+void respond(int fd, int status, const std::string& body, const std::string& location = "")
 {
     char head[256];
     snprintf(head, sizeof head,
              "HTTP/1.1 %d %s\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n"
-             "Referrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: %u\r\n\r\n",
-             status, status == 200 ? "OK" : status == 404 ? "Not Found" : "Bad Request", (unsigned)body.size());
-    sendAll(fd, head + body);
+             "Referrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: %u\r\n",
+             status,
+             status == 200 ? "OK" : status == 302 ? "Found" : status == 404 ? "Not Found" : "Bad Request",
+             (unsigned)body.size());
+    std::string h = head;
+    if (!location.empty()) h += "Location: " + location + "\r\n";
+    sendAll(fd, h + "\r\n" + body);
 }
 } // namespace
 
 bool LanReceiver::start(uint32_t ipNetOrder, std::string& host)
 {
     stop();
-    if (ipNetOrder == 0) return false;
+    error_.clear();
+    char eb[64];
+    if (ipNetOrder == 0) { error_ = "no IP address (is Wi-Fi connected?)"; return false; }
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return false;
+    if (fd < 0) { snprintf(eb, sizeof eb, "socket failed (errno %d)", errno); error_ = eb; return false; }
     int one = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-    for (int i = 0; i < kPortCount; i++) {
+    for (uint16_t p : kPorts) {
         struct sockaddr_in a;
         memset(&a, 0, sizeof a);
         a.sin_family = AF_INET;
-        a.sin_port = htons(kFirstPort + i);
+        a.sin_port = htons(p);
         a.sin_addr.s_addr = INADDR_ANY;
         if (bind(fd, (struct sockaddr*)&a, sizeof a) == 0 && listen(fd, 4) == 0) {
-            port_ = kFirstPort + i;
+            port_ = p;
             fd_ = fd;
             setNonBlocking(fd_);
             const uint8_t* ip = (const uint8_t*)&ipNetOrder;
@@ -120,6 +127,8 @@ bool LanReceiver::start(uint32_t ipNetOrder, std::string& host)
             return true;
         }
     }
+    snprintf(eb, sizeof eb, "no free port (errno %d)", errno);
+    error_ = eb;
     close(fd);
     return false;
 }
@@ -162,6 +171,13 @@ void LanReceiver::serve(int c, const std::function<bool(const std::string&, std:
     if (req.compare(0, 4, "GET ") != 0) return;   // idle or not HTTP: just close
     size_t sp = req.find(' ', 4);
     std::string target = req.substr(4, sp == std::string::npos ? std::string::npos : sp - 4);
+    if ((target == "/" || target.compare(0, 2, "/?") == 0) && !landing_.empty()) {
+        // Typed into the phone's browser: continue to the sign-in page (same link as the QR code).
+        respond(c, 302,
+                "<!DOCTYPE html><meta charset=\"utf-8\"><a href=\"" + landing_ + "\">Continue to Waveline sign-in</a>",
+                landing_);
+        return;
+    }
     if (target.compare(0, 3, "/c?") != 0) {
         respond(c, 404, page(false, "This address is only used by the Waveline sign-in page."));
         return;

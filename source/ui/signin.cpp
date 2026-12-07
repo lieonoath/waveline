@@ -134,7 +134,8 @@ public:
             float tx = qs + 30, tw = TOP_W - tx - 10;
             text("Sign in with", tx, 18, M, t.textDim);
             text("your phone", tx, 38, L, t.text);
-            const char* steps[] = {"Scan this code with your phone's camera.",
+            const char* steps[] = {lan_.listening() ? "Scan this code, or type the address below into your phone's browser."
+                                                    : "Scan this code with your phone's camera.",
                                    "Log in to Spotify on the page that opens.",
                                    lan_.listening() ? "Tap \"Send to my 3DS\" on your phone. Done!"
                                                     : "Press A here and scan the code your phone shows."};
@@ -206,17 +207,31 @@ public:
         }
         if (mode_ == Mode::Phone) {
             if (header("Sign in with phone", true, in)) { mode_ = Mode::Welcome; return; }
-            const auto& l = wrap(lan_.listening()
-                                     ? "Scan the code on the top screen with your phone, log in, then tap Send to my 3DS "
-                                       "(phone on the same Wi-Fi). Or press A and scan the code your phone shows."
-                                     : "Scan the QR code on the top screen with your phone. When your phone shows a code, "
-                                       "press the button below and point the 3DS camera at it.",
+            if (lan_.listening()) {
+                // No camera needed: type the address, log in, tap "Send to my 3DS".
+                text("On your phone's browser, go to:", 160, 40, S, t.textDim, Center);
+                rrect(16, 60, 288, 40, 10, t.surface);
+                text(addr_, 160, 68, L, t.accent, Center, 280);
+                const auto& l = wrap("Log in to Spotify, then tap Send to my 3DS. Phone and 3DS must be on the same "
+                                     "Wi-Fi. (Or scan the QR code above with the phone's camera.)",
+                                     textScale(XS), 288, 3);
+                for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 106 + i * 13, XS, t.textDim);
+                if (button("Scan phone's code  (A)", 16, 148, 140, 30, in, false, Icon::Qr)) { startScan(); return; }
+                if (button("New code  (Y)", 164, 148, 140, 30, in, false, Icon::Refresh)) { startPhone(); return; }
+                if (button("Back  (B)", 16, 186, 288, 28, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
+                return;
+            }
+            const auto& l = wrap("Scan the QR code on the top screen with your phone. When your phone shows a code, "
+                                 "press the button below and point the 3DS camera at it.",
                                  textScale(S), 290, 4);
             for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 44 + i * lineHeight(S), S, t.textDim);
             if (button("Scan phone's code  (A)", 16, 128, 288, 36, in, true, Icon::Qr, true)) { startScan(); return; }
             if (button("New QR code  (Y)", 16, 172, 140, 30, in, false, Icon::Refresh)) { startPhone(); return; }
             if (button("Back  (B)", 164, 172, 140, 30, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
-            text("No phone app needed - just the camera and a browser.", 160, 214, XS, t.textFaint, Center);
+            if (!lan_.error().empty())   // shows why the no-camera Wi-Fi sign-in isn't offered
+                text("Wi-Fi sign-in unavailable: " + lan_.error(), 160, 214, XS, t.danger, Center, 300);
+            else
+                text("No phone app needed - just the camera and a browser.", 160, 214, XS, t.textFaint, Center);
             return;
         }
 
@@ -262,8 +277,18 @@ private:
             return;
         }
         std::string host;
-        if (lan_.start((uint32_t)gethostid(), host)) phone_.lanHost = host;
+        addr_.clear();
+        uint32_t ip = (uint32_t)gethostid();
+        if (lan_.start(ip, host)) {
+            phone_.lanHost = host;
+            const uint8_t* o = (const uint8_t*)&ip;
+            char buf[32];
+            if (lan_.port() == 80) snprintf(buf, sizeof buf, "%u.%u.%u.%u", o[0], o[1], o[2], o[3]);
+            else snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", o[0], o[1], o[2], o[3], lan_.port());
+            addr_ = buf;
+        }
         qrText_ = phone::startUrl(phone_);
+        lan_.setLanding(qrText_);   // typing the address leads to the same start link
         mode_ = Mode::Phone;
     }
 
@@ -363,6 +388,7 @@ private:
     auth::QrScanner scanner_;
     phone::ReplyAssembler parts_;
     auth::LanReceiver lan_;
+    std::string addr_;   // what to type in the phone's browser
     phone::Session phone_;
     std::string qrText_;
     std::string error_, status_;

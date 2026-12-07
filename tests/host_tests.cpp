@@ -370,7 +370,13 @@ static void testLanReceiver()
         return std::make_pair(got, resp);
     };
     std::string reply;
-    auto r = roundTrip("/favicon.ico", false, reply);
+    auto r = roundTrip("/", false, reply);   // no landing set yet
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 404") == 0);
+    lan.setLanding(phone::startUrl(s));
+    r = roundTrip("/", false, reply);         // typed into the phone's browser
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 302") == 0 &&
+          r.second.find("\r\nLocation: " + phone::startUrl(s) + "\r\n") != std::string::npos);
+    r = roundTrip("/favicon.ico", false, reply);
     CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 404") == 0);
     r = roundTrip("/", true, reply);   // idle "preconnect" socket: closed without an answer
     CHECK(!r.first && r.second.empty());
@@ -502,6 +508,7 @@ static int phoneE2E(const std::string& pageUrl, bool live)
     auth::LanReceiver lan;
     std::string lanHost;
     if (lan.start(htonl(INADDR_LOOPBACK), lanHost)) s.lanHost = lanHost;
+    lan.setLanding(spotify::phone::startUrl(s));
     std::mutex lanMu;
     std::string lanResult = "LAN NONE";
     std::atomic<bool> lanQuit{false};

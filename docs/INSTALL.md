@@ -70,8 +70,8 @@ Spotify requires every remote-control app to have a "Client ID". You make your o
 
 No PC needed. If your Waveline has no **Sign in with phone** button, this build doesn't include it; use the PC method below.
 
-1. Start Waveline and choose **Sign in with phone (A)**. A QR code appears on the top screen.
-2. Scan it with your phone's camera and open the link.
+1. Start Waveline and choose **Sign in with phone (A)**. The 3DS shows a QR code on the top screen and an address such as `192.168.1.23` on the bottom screen.
+2. On your phone (on the same Wi-Fi), **type that address into the browser**, or scan the QR code with the phone's camera. Both open the same page.
 3. The first time, paste your **Client ID** (from Step 2) and tap **Continue to Spotify**. The page remembers it for next time.
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
 4. Log in on Spotify's website and tap **Agree**.

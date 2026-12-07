@@ -51,6 +51,14 @@ function lineReader(proc) {
   check(await page.isVisible('#view-landing'), 'landing view when opened without a 3DS code');
   if (shots) await page.screenshot({ path: path.join(shots, 'phone-1-landing.png'), fullPage: true });
 
+  // No camera at all: typing the 3DS's address leads to the same start page.
+  const lanBase = `http://127.0.0.1:${parseInt(lanHost.slice(8), 16)}`;
+  const typed = await browser.newContext(devices['iPhone 13']);
+  const tp = await typed.newPage();
+  await tp.goto(lanBase + '/');
+  check(await tp.isVisible('#view-start') && tp.url() === PAGE, 'typing the 3DS address opens the sign-in page (no QR code)');
+  await typed.close();
+
   // Opened from the 3DS QR code
   await page.goto(startUrl);
   check(await page.isVisible('#view-start') && await page.isVisible('#ask-id'), 'start view asks for a Client ID');
@@ -78,7 +86,8 @@ function lineReader(proc) {
   check(await page.isVisible('#qr'), 'QR codes shown below the Send button as a fallback');
   await page.click('#send-wifi');
   await page.waitForURL(/\/c\?/, { timeout: 10000 }).catch(() => {});
-  check(page.url().startsWith('http://127.0.0.1:' + parseInt(lanHost.slice(8), 16) + '/c?'), 'phone opens the 3DS address after login');
+  const lanPort = parseInt(lanHost.slice(8), 16);
+  check(page.url().startsWith('http://127.0.0.1' + (lanPort === 80 ? '' : ':' + lanPort) + '/c?'), 'phone opens the 3DS address after login');
   check((await page.textContent('body')).includes('Sent to your 3DS'), 'the 3DS answers "Sent to your 3DS"');
   host.stdin.write('lan\n');
   let lr = await next();
