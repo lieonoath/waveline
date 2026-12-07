@@ -13,10 +13,10 @@ verifier never leaves the 3DS, so the code is useless to anyone else.
 2. Upload the contents of this folder (`index.html`, `app.js`, `style.css`,
    `qrcodegen.js`, `icon.png`, `.nojekyll`) to the root of the repository.
 3. Settings → Pages → *Deploy from a branch* → `main` / `(root)` → Save.
-4. Your page is at `https://<user>.github.io/waveline-signin/`. Open it once to check.
+4. Your page is at `https://waveline3ds.github.io/`. Open it once to check.
 5. Build the 3DS app with that address (the trailing `/` matters):
 
-       make release SETUP_PAGE_URL=https://<user>.github.io/waveline-signin/
+       make release SETUP_PAGE_URL=https://waveline3ds.github.io/
 
 Every Spotify app used with phone sign-in must list exactly that address under
 **Redirect URIs**. The page shows it with a Copy button.

@@ -76,10 +76,10 @@ export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM
 **Phone sign-in.** Host the `web/` folder (see [web/README.md](web/README.md)), then build with its address:
 
 ```bash
-make release SETUP_PAGE_URL=https://<user>.github.io/waveline-signin/
+make release SETUP_PAGE_URL=https://waveline3ds.github.io/
 ```
 
-Without `SETUP_PAGE_URL` the build works, but **Sign in with phone** is hidden, and the build prints a note saying so.
+The official page is `https://waveline3ds.github.io/` (repository `waveline3ds/waveline3ds.github.io`) and is the default. Pass `SETUP_PAGE_URL=` (empty) to build without phone sign-in, or another address for your own copy of `web/`.
 
 Optionally add `SPOTIFY_CLIENT_ID=<32 hex chars>` to bake in a Client ID, used by both the 3DS app and the setup tool. Spotify limits one Client ID to 5 accounts, so this suits a private build for friends rather than a public release.
 
