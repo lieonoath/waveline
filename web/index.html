@@ -53,11 +53,13 @@
   <!-- Back from Spotify: show the code for the 3DS camera -->
   <section id="view-code" class="card center" hidden>
     <h2>Almost done!</h2>
-    <p>On your 3DS press <b>A&nbsp;Scan phone's code</b> and point the camera at this code.</p>
+    <p>On your 3DS press <b>A&nbsp;Scan phone's code</b> and point the camera at this code.
+       It changes a few times a second; hold still until the 3DS has every part.</p>
     <canvas id="qr" width="10" height="10" aria-label="Sign-in code for your 3DS"></canvas>
+    <div id="qr-dots" class="dots" aria-hidden="true"></div>
     <ul class="tips">
       <li>Turn your screen brightness up.</li>
-      <li>Hold the phone 15–25&nbsp;cm (6–10&nbsp;in) from the 3DS camera.</li>
+      <li>Hold the phone 15–25&nbsp;cm (6–10&nbsp;in) from the 3DS's outer camera, with the code filling most of the 3DS screen.</li>
       <li>The code works once and expires in a few minutes.</li>
     </ul>
     <button id="done" class="secondary">I'm signed in. Clear this page</button>

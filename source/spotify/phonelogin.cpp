@@ -9,6 +9,7 @@
 #include <json-c/json.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #if __has_include("buildconfig.h")
@@ -106,6 +107,57 @@ bool parseReply(const std::string& qr, const Session& s, std::string& clientId, 
     clientId = parts[1];
     code = parts[2];
     return true;
+}
+
+bool ReplyAssembler::isPart(const std::string& qr) { return qr.compare(0, 4, "S3D2") == 0; }
+
+void ReplyAssembler::reset()
+{
+    for (auto& p : parts_) {
+        std::fill(p.begin(), p.end(), '\0');
+        p.clear();
+    }
+    tag_.clear();
+    count_ = have_ = 0;
+}
+
+ReplyAssembler::Result ReplyAssembler::add(const std::string& qr, const Session& s, std::string& full, std::string& err)
+{
+    if (!isPart(qr)) return Result::Ignored;
+    if (!s.active()) { err = "Choose \"Sign in with phone\" first, then scan the code on your phone."; return Result::Error; }
+    // S3D2 <i> <n> <tag:4> <chunk>
+    auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : -1; };
+    if (qr.size() < 11) { err = "That QR code is damaged. Try again."; return Result::Error; }
+    int i = digit(qr[4]), n = digit(qr[5]);
+    std::string tag = qr.substr(6, 4), chunk = qr.substr(10);
+    if (n < 1 || n > kMaxParts || i < 1 || i > n || chunk.size() > 512) {
+        err = "That QR code is damaged. Try again.";
+        return Result::Error;
+    }
+    if (tag != s.state.substr(0, 4)) {
+        err = "That code belongs to a different sign-in. Scan the new QR code on this 3DS with your phone again.";
+        return Result::Error;
+    }
+    if (count_ != n || tag_ != tag) {   // first part, or the page restarted with a different split
+        reset();
+        tag_ = tag;
+        count_ = n;
+    }
+    if (parts_[i - 1].empty()) {
+        parts_[i - 1] = chunk;
+        have_++;
+    } else if (parts_[i - 1] != chunk) {   // same slot, different text: start over
+        reset();
+        tag_ = tag;
+        count_ = n;
+        parts_[i - 1] = chunk;
+        have_ = 1;
+    }
+    if (have_ < count_) return Result::Progress;
+    full.clear();
+    for (int k = 0; k < count_; k++) full += parts_[k];
+    reset();
+    return Result::Complete;
 }
 
 bool complete(Session& s, const std::string& clientId, std::string& code, std::string& err)

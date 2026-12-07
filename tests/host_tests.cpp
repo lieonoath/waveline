@@ -287,6 +287,58 @@ static bool roundTripQr(const std::string& text, int cell, std::string& out)
     return decodeGray(img, size, size, out);
 }
 
+static void testReplyAssembler()
+{
+    using namespace spotify;
+    phone::Session s;
+    CHECK(phone::begin("https://example.github.io/s3ds/", "", s));
+    std::string code(330, 'A');
+    for (size_t i = 0; i < code.size(); i++) code[i] = "AQBx-_9z"[i % 8];
+    std::string reply = "S3DSP1;" + s.state + ";0123456789abcdef0123456789abcdef;" + code;
+    // Split like the page does: n parts of near-equal size.
+    int n = 5;
+    size_t per = (reply.size() + n - 1) / n;
+    std::vector<std::string> qrs;
+    for (int i = 0; i < n; i++)
+        qrs.push_back(std::string("S3D2") + char('0' + i + 1) + char('0' + n) + s.state.substr(0, 4) +
+                      reply.substr(i * per, per));
+    phone::ReplyAssembler as;
+    std::string full, err;
+    CHECK(phone::ReplyAssembler::isPart(qrs[0]) && !phone::ReplyAssembler::isPart(reply));
+    // Out of order with repeats.
+    int order[] = {2, 0, 2, 4, 0, 1};
+    for (int k : order) CHECK(as.add(qrs[k], s, full, err) == phone::ReplyAssembler::Result::Progress);
+    CHECK(as.have() == 4 && as.total() == 5);
+    CHECK(as.add(qrs[3], s, full, err) == phone::ReplyAssembler::Result::Complete);
+    CHECK(full == reply);
+    std::string cid, c2;
+    CHECK(phone::parseReply(full, s, cid, c2, err) && c2 == code);
+    CHECK(as.total() == 0);
+    // Wrong session tag.
+    std::string bad = qrs[0];
+    bad.replace(6, 4, s.state.substr(0, 4) == "zzzz" ? "yyyy" : "zzzz");
+    CHECK(as.add(bad, s, full, err) == phone::ReplyAssembler::Result::Error && !err.empty());
+    // Malformed.
+    CHECK(as.add("S3D295" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
+    CHECK(as.add("S3D215", s, full, err) == phone::ReplyAssembler::Result::Error);
+    CHECK(as.add("S3D21z" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
+    CHECK(as.add("S3D2a5" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
+    // Parts above 9 use base-36 digits.
+    std::string big = reply + reply.substr(7) + reply.substr(7);   // just needs to be long
+    phone::ReplyAssembler as2;
+    int bn = 12;
+    size_t bper = (big.size() + bn - 1) / bn;
+    std::string bfull;
+    for (int i = 0; i < bn; i++) {
+        auto d = [](int v) { return char(v < 10 ? '0' + v : 'a' + v - 10); };
+        as2.add(std::string("S3D2") + d(i + 1) + d(bn) + s.state.substr(0, 4) + big.substr(i * bper, bper), s, bfull, err);
+    }
+    CHECK(bfull == big);
+    // Single-part split also works.
+    CHECK(as.add("S3D211" + s.state.substr(0, 4) + reply, s, full, err) ==
+          phone::ReplyAssembler::Result::Complete && full == reply);
+}
+
 static void testPhoneLogin()
 {
     using namespace spotify;
@@ -341,7 +393,7 @@ static std::vector<uint8_t> readPgm(const char* path, int& w, int& h)
 }
 
 // End-to-end driver used by tests/phone_e2e.js:
-//   prints the start URL, then reads lines "decode <pgm>" from stdin and checks the reply.
+//   prints the start URL, then reads lines "decode <pgm>" from stdin, joins split replies and checks them.
 static int phoneE2E(const std::string& pageUrl, bool live)
 {
     spotify::phone::Session s;
@@ -350,6 +402,7 @@ static int phoneE2E(const std::string& pageUrl, bool live)
     printf("STATE %s\n", s.state.c_str());
     fflush(stdout);
     std::string line, lastCid, lastCode;
+    spotify::phone::ReplyAssembler parts;
     while (std::getline(std::cin, line)) {
         if (line == "exchange") {
             // A made-up code must be refused by Spotify with a friendly message.
@@ -364,6 +417,18 @@ static int phoneE2E(const std::string& pageUrl, bool live)
         auto px = readPgm(line.substr(7).c_str(), w, h);
         std::string text, cid, code, err;
         if (px.empty() || !decodeGray(px, w, h, text)) { printf("DECODE_FAIL\n"); fflush(stdout); continue; }
+        if (spotify::phone::ReplyAssembler::isPart(text)) {
+            std::string full;
+            auto r = parts.add(text, s, full, err);
+            if (r != spotify::phone::ReplyAssembler::Result::Complete) {
+                printf("PART %s have=%d total=%d err=%s\n",
+                       r == spotify::phone::ReplyAssembler::Result::Progress ? "OK" : "REJECTED", parts.have(),
+                       parts.total(), err.c_str());
+                fflush(stdout);
+                continue;
+            }
+            text = full;
+        }
         bool ok = spotify::phone::parseReply(text, s, cid, code, err);
         if (ok) { lastCid = cid; lastCode = code; }
         printf("REPLY %s cid=%s codelen=%zu err=%s\n", ok ? "OK" : "REJECTED", cid.c_str(), code.size(), err.c_str());
@@ -375,6 +440,14 @@ static int phoneE2E(const std::string& pageUrl, bool live)
 int main(int argc, char** argv)
 {
     if (argc > 2 && strcmp(argv[1], "--handoff") == 0) return handoffClient(argv[2]);
+    if (argc > 2 && strcmp(argv[1], "--decode") == 0) {   // decode one PGM with quirc (density experiments)
+        int w = 0, h = 0;
+        auto px = readPgm(argv[2], w, h);
+        std::string text;
+        if (px.empty() || !decodeGray(px, w, h, text)) { puts("DECODE_FAIL"); return 1; }
+        puts(text.c_str());
+        return 0;
+    }
     if (argc > 2 && strcmp(argv[1], "--phone-e2e") == 0) {
         paths::ensureDirs();
         net::httpGlobalInit();
@@ -390,6 +463,7 @@ int main(int argc, char** argv)
     testHandoff();
     testAccountStore();
     testPhoneLogin();
+    testReplyAssembler();
     if (live) {
         testLiveSpotifyUnauth();
         testLiveLyrics();

@@ -10,7 +10,9 @@
 
 #include <3ds.h>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <algorithm>
 
 namespace app {
 namespace {
@@ -35,8 +37,28 @@ public:
         if (mode_ == Mode::Scanning) {
             std::string qr;
             if (scanner_.poll(qr)) {
-                scanner_.stop();
-                handleQr(qr);
+                if (phone::ReplyAssembler::isPart(qr)) {
+                    // The phone cycles through several small codes; keep scanning until all arrive.
+                    std::string full, err;
+                    switch (parts_.add(qr, phone_, full, err)) {
+                    case phone::ReplyAssembler::Result::Complete:
+                        scanner_.stop();
+                        handleQr(full);
+                        std::fill(full.begin(), full.end(), '\0');
+                        break;
+                    case phone::ReplyAssembler::Result::Error:
+                        scanner_.stop();
+                        parts_.reset();
+                        error_ = err;
+                        mode_ = Mode::Welcome;
+                        break;
+                    default:
+                        break;
+                    }
+                } else {
+                    scanner_.stop();
+                    handleQr(qr);
+                }
             } else if (!scanner_.running()) {
                 mode_ = Mode::Welcome;
                 error_ = "The camera stopped unexpectedly.";
@@ -129,10 +151,18 @@ public:
             header(phone_.active() ? "Scan the code on your phone" : "Scan setup QR code", false);
             const char* pc[] = {"1. Open Waveline Setup on your PC", "2. Connect your Spotify account there",
                                 "3. Show the QR code to the 3DS camera", "Keep both on the same Wi-Fi network."};
-            const char* ph[] = {"1. Finish logging in on your phone", "2. Your phone shows a QR code",
-                                "3. Hold it 15-25 cm from the camera", "Turn up the phone's screen brightness."};
+            const char* ph[] = {"1. Finish logging in on your phone", "2. Your phone shows changing QR codes",
+                                "3. Hold it 15-25 cm away, keep it still", "Turn up the phone's screen brightness."};
             const char** steps = phone_.active() ? ph : pc;
             for (int i = 0; i < 4; i++) text(steps[i], 20, 48 + i * 22, S, i == 3 ? t.textDim : t.text, Left, 290);
+            if (parts_.total() > 0) {
+                // Progress through the phone's cycling codes.
+                char buf[64];
+                snprintf(buf, sizeof buf, "Got %d of %d parts. Keep holding steady\xE2\x80\xA6", parts_.have(), parts_.total());
+                text(buf, 20, 142, S, t.accent, Left, 290);
+                rect(20, 164, 280, 6, t.surface);
+                rectGradH(20, 164, 280.f * parts_.have() / parts_.total(), 6, t.accent, t.accent2);
+            }
             if (button("Cancel", 110, 186, 100, 30, in, false)) { scanner_.stop(); mode_ = phone_.active() ? Mode::Phone : Mode::Welcome; }
             return;
         }
@@ -207,6 +237,7 @@ private:
             mode_ = Mode::Welcome;
             return;
         }
+        parts_.reset();
         mode_ = Mode::Scanning;
     }
 
@@ -291,6 +322,7 @@ private:
     input::State* in_ = nullptr;
     Mode mode_ = Mode::Welcome;
     auth::QrScanner scanner_;
+    phone::ReplyAssembler parts_;
     phone::Session phone_;
     std::string qrText_;
     std::string error_, status_;

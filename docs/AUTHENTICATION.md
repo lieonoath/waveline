@@ -59,12 +59,16 @@ Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same A
                                          (client_id, challenge, S256, state, redirect_uri = page)
                                       4. ◄── redirect to <page>?code=…&state=…
                                          page checks state, removes ?code from history
-                                      5. QR: S3DSP1;<state>;<client id>;<code>
+                                      5. reply = S3DSP1;<state>;<client id>;<code>
+                                         shown as ~10 small cycling QR codes
+                                         S3D2<i><n><tag><part of reply>
  6. ◄─── 3DS camera ───
+    collects every part (any order), joins them,
     checks state, then POST /api/token ───────────────────────────────────────────► code + verifier
     ◄── refresh token → account.dat (encrypted, as above)
 ```
 
+* **Why several codes.** Spotify's authorization codes are a few hundred characters long. As one QR code that is about 69×69 modules, too dense for the 3DS's 0.3-megapixel fixed-focus camera. The page splits the reply into 29×29 codes (QR version 3) and loops through them; the 3DS keeps the parts it has already read. `<tag>` is the first 4 characters of the state, so parts from an old sign-in are rejected straight away; the full state is still checked after joining.
 * **What the QR codes contain.** The phone's QR code holds only the **authorization code**. Spotify accepts it once and only for a short time, and only together with the PKCE verifier, which never leaves the 3DS. A photo of either QR code is useless. No refresh or access token ever appears on a screen.
 * **What the page stores.** The page is static (HTML/CSS/JS on GitHub Pages or similar). It makes no network requests of its own, loads nothing from third parties, sends no `Referer` and uses a strict Content-Security-Policy.
   * It never sees the verifier or any token.

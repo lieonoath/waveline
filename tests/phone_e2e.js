@@ -63,7 +63,7 @@ function lineReader(proc) {
 
   // Mock Spotify's authorize endpoint: capture the request and redirect back with a fake code.
   const clientId = crypto.randomBytes(16).toString('hex');
-  const fakeCode = 'AQ' + crypto.randomBytes(190).toString('base64url');
+  const fakeCode = 'AQ' + crypto.randomBytes(255).toString('base64url');
   let authUrl = null;
   await context.route('https://accounts.spotify.com/**', (route) => {
     authUrl = new URL(route.request().url());
@@ -82,31 +82,74 @@ function lineReader(proc) {
   check(!page.url().includes('code='), 'code removed from the address bar');
   if (shots) await page.screenshot({ path: path.join(shots, 'phone-3-code.png'), fullPage: true });
 
-  // Decode the QR code the way the 3DS will: grayscale + quirc, then the 3DS parser.
+  // Decode the codes the way the 3DS will: grayscale + quirc, join the parts, then the 3DS parser.
+  // `cam` approximates the 3DS outer camera: the phone screen ~220 px tall in a 640x480 frame,
+  // soft focus and sensor noise.
   const png = path.join(tmp, 'qr.png');
-  await page.locator('#qr').screenshot({ path: png });
-  const decode = async (args, label) => {
+  const CAM = ['-resize', '220x220', '-blur', '0x1.3', '-attenuate', '0.6', '+noise', 'Gaussian',
+               '-gravity', 'center', '-background', '#d8d8d8', '-extent', '640x480'];
+  const decodeFile = async (file, args, label) => {
     const pgm = path.join(tmp, label + '.pgm');
-    execFileSync('convert', [png].concat(args, ['-colorspace', 'Gray', '-depth', '8', pgm]));
+    execFileSync('convert', [file].concat(args, ['-colorspace', 'Gray', '-depth', '8', pgm]));
     host.stdin.write(`decode ${pgm}\n`);
     return next();
   };
+  // Scans every part of the cycling code on `pg`, as the 3DS would over a few seconds: each part
+  // is on screen for several camera frames, so a part gets up to 6 noisy frames (about two loops).
+  const stats = { frames: 0, ok: 0 };
+  const scanAll = async (pg, args, label) => {
+    const n = Number(await pg.getAttribute('#qr', 'data-parts'));
+    const seen = new Set();
+    let last = '';
+    for (let tries = 0; seen.size < n && tries < n * 6; tries++) {
+      const part = await pg.getAttribute('#qr', 'data-part');
+      if (!seen.has(part)) {
+        seen.add(part);
+        await pg.locator('#qr').screenshot({ path: png });
+        for (let f = 0; f < 6; f++) {
+          last = await decodeFile(png, args, `${label}-${part}`);
+          if (args.length) { stats.frames++; if (!last.startsWith('DECODE_FAIL')) stats.ok++; }
+          if (process.env.E2E_DEBUG) console.log('   ', label, part, last);
+          if (!last.startsWith('DECODE_FAIL')) break;
+        }
+        if (last.startsWith('DECODE_FAIL') || last.startsWith('REPLY')) return last;
+      }
+      await pg.waitForTimeout(250);
+    }
+    return last;
+  };
+  const parts = Number(await page.getAttribute('#qr', 'data-parts'));
   const modules = await page.getAttribute('#qr', 'data-modules');
-  console.log(`  QR on the phone: ${modules}x${modules} modules`);
-  let r = await decode([], 'full');
+  console.log(`  phone shows ${parts} codes of ${modules}x${modules} modules`);
+  check(parts > 1 && Number(modules) <= 29, 'reply split into small codes (<= 29x29 modules)');
+  let r = await scanAll(page, [], 'full');
   check(r.startsWith('REPLY OK') && r.includes(`cid=${clientId}`) && r.includes(`codelen=${fakeCode.length}`),
-        'phone QR decodes with quirc and passes the 3DS checks');
-  // Roughly what the 3DS camera sees: the code ~300 px tall in a 640x480 frame, slightly blurred.
-  r = await decode(['-resize', '300x300', '-blur', '0x0.8', '-gravity', 'center', '-background', 'white', '-extent', '640x480'], 'vga');
-  check(r.startsWith('REPLY OK'), 'still decodes at simulated 3DS camera resolution');
+        'parts decode with quirc, join, and pass the 3DS checks');
+  r = await scanAll(page, CAM, 'cam');
+  check(r.startsWith('REPLY OK'), 'still decodes at simulated 3DS camera quality');
+  console.log(`  camera-quality frames decoded: ${stats.ok}/${stats.frames}`);
+
+  // For comparison: the old single dense code under the same camera simulation.
+  const single = await page.evaluate(() => {
+    const s = JSON.parse(sessionStorage.getItem('s3ds-signin'));
+    const qr = qrcodegen.QrCode.encodeText(s.reply, qrcodegen.QrCode.Ecc.LOW);
+    const b = 4, px = Math.floor(440 * 3 / (qr.size + 2 * b)), c = document.createElement('canvas');
+    c.width = c.height = px * (qr.size + 2 * b);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+    for (let i = 0; i < qr.size; i++) for (let j = 0; j < qr.size; j++) if (qr.getModule(j, i)) x.fillRect((j + b) * px, (i + b) * px, px, px);
+    return { size: qr.size, data: c.toDataURL('image/png').split(',')[1] };
+  });
+  const singlePng = path.join(tmp, 'single.png');
+  fs.writeFileSync(singlePng, Buffer.from(single.data, 'base64'));
+  r = await decodeFile(singlePng, CAM, 'single-cam');
+  console.log(`  old single code (${single.size}x${single.size}) at camera quality: ${r.split(' ')[0]}`);
 
   // Spotify returns to a different browser (e.g. via the Spotify app): no sessionStorage.
   const other = await browser.newContext(devices['iPhone 13']);
   const page3 = await other.newPage();
   await page3.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}`);
   check(await page3.isVisible('#view-code'), 'sign-in completes when the login returns to another browser');
-  await page3.locator('#qr').screenshot({ path: png });
-  r = await decode([], 'other');
+  r = await scanAll(page3, [], 'other');
   check(r.startsWith('REPLY OK'), 'that code is accepted by the 3DS checks too');
   await other.close();
 

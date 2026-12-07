@@ -5,8 +5,9 @@
 //      The PKCE verifier stays on the 3DS; this page never sees it.
 //   2. This page sends the user to Spotify's login with that challenge and state.
 //   3. Spotify redirects back here with ?code=...&state=...
-//   4. This page shows "S3DSP1;<state>;<client id>;<code>" as a QR code. The 3DS
-//      scans it and redeems the code together with its verifier.
+//   4. This page shows "S3DSP1;<state>;<client id>;<code>" to the 3DS, split into
+//      a few small cycling QR codes. The 3DS joins them and redeems the code
+//      together with its verifier.
 // No network requests are made from this page and nothing is sent anywhere.
 'use strict';
 
@@ -25,6 +26,7 @@
 
   function show(id) {
     ['view-landing', 'view-start', 'view-code', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
+    if (id !== 'view-code' && cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
   }
 
   function fail(title, text) {
@@ -166,13 +168,32 @@
     renderCode(session.reply);
   }
 
-  function renderCode(text) {
-    show('view-code');
-    $('guide').hidden = true;
+  // Spotify's codes are a few hundred characters: as one QR code (about 69x69) that is
+  // too dense for the 3DS camera (0.3 MP, fixed focus). Split the reply into small
+  // 29x29 codes (QR version 3: 53 bytes) "S3D2<i><n><tag><chunk>" and cycle through
+  // them; the 3DS keeps the parts it has and joins them in any order.
+  //   i, n: one base-36 digit each (1-based), tag: first 4 characters of the state.
+  var PART_BYTES = 53;
+  var PART_MS = 800;
+  var cycleTimer = null;
+
+  function splitReply(text) {
+    var tag = text.split(';')[1].slice(0, 4);
+    var room = PART_BYTES - 10;
+    var n = Math.max(1, Math.ceil(text.length / room));
+    var per = Math.ceil(text.length / n);
+    var parts = [];
+    for (var i = 0; i < n; i++)
+      parts.push('S3D2' + (i + 1).toString(36) + n.toString(36) + tag + text.slice(i * per, (i + 1) * per));
+    return parts;
+  }
+
+  function drawQr(canvas, text) {
     var qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.LOW);
-    var canvas = $('qr');
     var border = 4;
-    var cssSize = Math.min(window.innerWidth - 48, 420);
+    var box = canvas.parentElement, cs = getComputedStyle(box);
+    var inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var cssSize = Math.min(inner > 0 ? inner : window.innerWidth - 64, 440);
     var dpr = window.devicePixelRatio || 1;
     var px = Math.max(1, Math.floor(cssSize * dpr / (qr.size + border * 2)));
     var full = px * (qr.size + border * 2);
@@ -188,10 +209,35 @@
       for (var x = 0; x < qr.size; x++)
         if (qr.getModule(x, y)) ctx.fillRect((x + border) * px, (y + border) * px, px, px);
     canvas.dataset.modules = String(qr.size);
+    canvas.dataset.text = text;
+  }
+
+  function renderCode(text) {
+    show('view-code');
+    $('guide').hidden = true;
+    var canvas = $('qr');
+    var parts = splitReply(text);
+    var dots = $('qr-dots');
+    dots.textContent = '';
+    parts.forEach(function () { dots.appendChild(document.createElement('span')); });
+    var i = 0;
+    function step() {
+      drawQr(canvas, parts[i]);
+      canvas.dataset.part = String(i + 1);
+      canvas.dataset.parts = String(parts.length);
+      Array.prototype.forEach.call(dots.children, function (d, k) { d.className = k === i ? 'on' : ''; });
+      i = (i + 1) % parts.length;
+    }
+    if (cycleTimer) clearInterval(cycleTimer);
+    step();
+    if (parts.length > 1) cycleTimer = setInterval(step, PART_MS);
     $('done').onclick = function () {
       clearSession();
+      if (cycleTimer) clearInterval(cycleTimer);
+      cycleTimer = null;
+      var ctx = canvas.getContext('2d');
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, full, full);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       fail('All done', 'You can close this page. Enjoy Waveline!');
       $('view-error').className = 'card';
     };
