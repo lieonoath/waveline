@@ -104,8 +104,10 @@ function lineReader(proc) {
     for (let tries = 0; seen.size < n && tries < n * 6; tries++) {
       const part = await pg.getAttribute('#qr', 'data-part');
       if (!seen.has(part)) {
-        seen.add(part);
         await pg.locator('#qr').screenshot({ path: png });
+        // The code may have advanced while the screenshot was taken: only count stable captures.
+        if (await pg.getAttribute('#qr', 'data-part') !== part) continue;
+        seen.add(part);
         for (let f = 0; f < 6; f++) {
           last = await decodeFile(png, args, `${label}-${part}`);
           if (args.length) { stats.frames++; if (!last.startsWith('DECODE_FAIL')) stats.ok++; }
@@ -128,6 +130,17 @@ function lineReader(proc) {
   r = await scanAll(page, CAM, 'cam');
   check(r.startsWith('REPLY OK'), 'still decodes at simulated 3DS camera quality');
   console.log(`  camera-quality frames decoded: ${stats.ok}/${stats.frames}`);
+  // A busy background (text, e.g. a desk or a book behind the phone). With quirc's default
+  // region limit (254) this used up every region label before the QR code was reached.
+  const busy = path.join(tmp, 'busy.png');
+  const lines = [];
+  for (let i = 0; i < 60; i++) lines.push(crypto.randomBytes(100).toString('base64'));
+  execFileSync('convert', ['-size', '640x480', 'xc:#9a9a9a', '-fill', '#202020', '-pointsize', '9',
+                           '-annotate', '+0+10', lines.join('\n'), busy]);
+  const BUSY = ['-resize', '220x220', '-blur', '0x1.0', busy, '+swap', '-gravity', 'center', '-composite'];
+  stats.frames = stats.ok = 0;
+  r = await scanAll(page, BUSY, 'busy');
+  check(r.startsWith('REPLY OK'), 'decodes in front of a busy (text) background');
 
   // For comparison: the old single dense code under the same camera simulation.
   const single = await page.evaluate(() => {

@@ -64,7 +64,7 @@ BANNERTOOL ?= bannertool
 
 #---------------------------------------------------------------------------------
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-DEFINES  := -D__3DS__ -DQUIRC_FLOAT_TYPE=float -DAPP_VERSION=\"$(APP_VERSION)\"
+DEFINES  := -D__3DS__ -DQUIRC_FLOAT_TYPE=float -DQUIRC_MAX_REGIONS=65534 -DAPP_VERSION=\"$(APP_VERSION)\"
 INCFLAGS := -I$(CURDIR)/$(BUILD)/gen $(foreach d,$(INCLUDES),-I$(CURDIR)/$(d)) -I$(PORTLIBS)/include -I$(CTRULIB)/include
 CFLAGS   := -g -Wall -O2 -mword-relocations -ffunction-sections -fdata-sections $(ARCH) $(DEFINES) $(INCFLAGS)
 CXXFLAGS := $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions -Wno-psabi

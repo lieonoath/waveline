@@ -1,7 +1,6 @@
 // Waveline - QR code scanner using the 3DS outer camera and quirc
 #include "auth/qrscan.h"
 
-#include "quirc.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -9,8 +8,8 @@
 namespace auth {
 
 namespace {
-// VGA capture: the phone sign-in code is dense (~60-70 modules), so decode at the
-// camera's full 640x480 and show a 2x-downscaled 320x240 preview.
+// VGA capture, decoded alternately at full and half resolution (see qrdecode.h);
+// the preview is a 2x-downscaled 320x240 image.
 const int W = 640, H = 480;
 const int PW = W / 2, PH = H / 2;
 const size_t kFrameBytes = W * H * 2;
@@ -28,8 +27,8 @@ bool QrScanner::start(std::string& err)
     if (running_) return true;
     for (auto& b : camBuf_) b = (uint16_t*)malloc(kFrameBytes);
     decodeBuf_ = (uint16_t*)malloc(kFrameBytes);
-    quirc_ = quirc_new();
-    if (!camBuf_[0] || !camBuf_[1] || !decodeBuf_ || !quirc_ || quirc_resize((struct quirc*)quirc_, W, H) < 0) {
+    gray_ = (uint8_t*)malloc(W * H);
+    if (!camBuf_[0] || !camBuf_[1] || !decodeBuf_ || !gray_ || !decoder_.init(W, H)) {
         err = "Not enough memory for the camera.";
         stop();
         return false;
@@ -50,6 +49,8 @@ bool QrScanner::start(std::string& err)
     quit_ = false;
     busy_ = false;
     hasResult_ = false;
+    decoder_.clearStats();
+    stats_ = QrDecoder::Stats();
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     bool n3ds = false;
@@ -129,7 +130,9 @@ void QrScanner::stop()
         camUp_ = false;
     }
     running_ = false;
-    if (quirc_) { quirc_destroy((struct quirc*)quirc_); quirc_ = nullptr; }
+    decoder_.reset();
+    free(gray_);
+    gray_ = nullptr;
     for (auto& b : camBuf_) { free(b); b = nullptr; }
     free(decodeBuf_);
     decodeBuf_ = nullptr;
@@ -141,39 +144,36 @@ void QrScanner::decoderMain(void* self) { static_cast<QrScanner*>(self)->decodeL
 
 void QrScanner::decodeLoop()
 {
-    struct quirc* q = (struct quirc*)quirc_;
+    bool half = true;
     for (;;) {
         LightEvent_Wait(&wake_);
         if (quit_) break;
-        int qw = 0, qh = 0;
-        uint8_t* img = quirc_begin(q, &qw, &qh);
         for (int i = 0; i < W * H; i++) {
             uint16_t p = decodeBuf_[i];
             int r = ((p >> 11) & 0x1F) << 3, g = ((p >> 5) & 0x3F) << 2, b = (p & 0x1F) << 3;
-            img[i] = (uint8_t)((77 * r + 150 * g + 29 * b) >> 8);   // BT.601 luma
+            gray_[i] = (uint8_t)((77 * r + 150 * g + 29 * b) >> 8);   // BT.601 luma
         }
-        quirc_end(q);
+        // Alternate half and full resolution (see qrdecode.h).
         std::string found;
-        int n = quirc_count(q);
-        for (int i = 0; i < n && found.empty(); i++) {
-            struct quirc_code code;
-            struct quirc_data data;
-            quirc_extract(q, i, &code);
-            quirc_decode_error_t de = quirc_decode(&code, &data);
-            if (de == QUIRC_ERROR_DATA_ECC) {   // mirrored capture
-                quirc_flip(&code);
-                de = quirc_decode(&code, &data);
-            }
-            if (de == QUIRC_SUCCESS) found.assign((const char*)data.payload, (size_t)data.payload_len);
-        }
+        decoder_.decode(gray_, half, found);
+        half = !half;
         LightLock_Lock(&lock_);
         if (!found.empty() && !hasResult_) {
             result_ = found;
             hasResult_ = true;
         }
+        stats_ = decoder_.stats();
         busy_ = false;
         LightLock_Unlock(&lock_);
     }
+}
+
+QrDecoder::Stats QrScanner::stats()
+{
+    LightLock_Lock(&lock_);
+    QrDecoder::Stats s = stats_;
+    LightLock_Unlock(&lock_);
+    return s;
 }
 
 bool QrScanner::poll(std::string& out)

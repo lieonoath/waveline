@@ -155,6 +155,16 @@ public:
                                 "3. Hold it 15-25 cm away, keep it still", "Turn up the phone's screen brightness."};
             const char** steps = phone_.active() ? ph : pc;
             for (int i = 0; i < 4; i++) text(steps[i], 20, 48 + i * 22, S, i == 3 ? t.textDim : t.text, Left, 290);
+            if (parts_.total() == 0) {
+                // Diagnostic line: tells the user (and us) what the decoder is seeing.
+                auto st = scanner_.stats();
+                char buf[96];
+                if (st.frames == 0) snprintf(buf, sizeof buf, "Starting the camera\xE2\x80\xA6");
+                else if (st.seen == 0) snprintf(buf, sizeof buf, "No code in view yet (%lu frames checked)", (unsigned long)st.frames);
+                else snprintf(buf, sizeof buf, "Code seen %lu/%lu frames, unreadable %lu. Hold steady.",
+                              (unsigned long)st.seen, (unsigned long)st.frames, (unsigned long)st.unreadable);
+                text(buf, 20, 142, XS, t.textDim, Left, 290);
+            }
             if (parts_.total() > 0) {
                 // Progress through the phone's cycling codes.
                 char buf[64];

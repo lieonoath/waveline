@@ -7,6 +7,8 @@
 // Buffer errors and stalls restart capture automatically.
 #pragma once
 
+#include "auth/qrdecode.h"
+
 #include <3ds.h>
 #include <citro2d.h>
 #include <cstdint>
@@ -23,6 +25,8 @@ public:
     // Call once per frame. Returns true when a QR code was decoded into `out`.
     bool poll(std::string& out);
     const C2D_Image* preview() const { return hasFrame_ ? &img_ : nullptr; }
+    // Decoder counters for the on-screen diagnostic line.
+    QrDecoder::Stats stats();
 
 private:
     static void decoderMain(void* self);
@@ -35,7 +39,9 @@ private:
     uint16_t* camBuf_[2] = {nullptr, nullptr};
     uint16_t* decodeBuf_ = nullptr;
     int cur_ = 0;
-    void* quirc_ = nullptr;
+    QrDecoder decoder_;
+    uint8_t* gray_ = nullptr;
+    QrDecoder::Stats stats_;
     uint32_t transferBytes_ = 0;
     Handle recvEvent_ = 0;
     Handle errEvent_ = 0;

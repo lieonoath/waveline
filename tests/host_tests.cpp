@@ -15,6 +15,7 @@
 
 extern "C" {
 #include "qrcodegen.h"
+#include "auth/qrdecode.h"
 #include "quirc.h"
 }
 
@@ -249,25 +250,18 @@ static int handoffClient(const std::string& qr)
 }
 
 // ---- phone sign-in ------------------------------------------------------------------
+// Decodes like the 3DS scanner: auth::QrDecoder at half, then full resolution.
 static bool decodeGray(const std::vector<uint8_t>& gray, int w, int h, std::string& out)
 {
-    struct quirc* q = quirc_new();
-    if (!q || quirc_resize(q, w, h) < 0) return false;
-    int qw, qh;
-    memcpy(quirc_begin(q, &qw, &qh), gray.data(), (size_t)w * h);
-    quirc_end(q);
-    bool ok = false;
-    for (int i = 0; i < quirc_count(q) && !ok; i++) {
-        struct quirc_code code;
-        struct quirc_data data;
-        quirc_extract(q, i, &code);
-        if (quirc_decode(&code, &data) == QUIRC_SUCCESS) {
-            out.assign((const char*)data.payload, (size_t)data.payload_len);
-            ok = true;
-        }
+    auth::QrDecoder d;
+    if (!d.init(w & ~1, h & ~1)) return false;
+    std::vector<uint8_t> img;
+    const uint8_t* p = gray.data();
+    if ((w | h) & 1) {   // crop to even size like the camera's 640x480
+        for (int y = 0; y < (h & ~1); y++) img.insert(img.end(), gray.begin() + y * w, gray.begin() + y * w + (w & ~1));
+        p = img.data();
     }
-    quirc_destroy(q);
-    return ok;
+    return d.decode(p, true, out) || d.decode(p, false, out);
 }
 
 // Renders text the way the 3DS does (qrcodegen, ECC M) and decodes it with quirc.
