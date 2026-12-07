@@ -59,10 +59,10 @@ Prefer a PC? Use **Waveline-Setup.exe** on Windows (QR code over Wi-Fi, or save 
 
 ## 📦 Releases
 
-[GitHub Actions](.github/workflows/build.yml) builds Waveline from source in the devkitPro container on every push. To publish a release, change the version in [`VERSION`](VERSION) and push to `main`. The workflow creates the `v<version>` tag and a release with `Waveline.cia`, `Waveline.3dsx`, `Waveline-Setup.exe`, a zip with the SD card layout and docs, and `SHA256SUMS.txt`. Versions with a `-` (e.g. `1.0.0-beta2`) are marked as pre-releases. Pushing a `v*` tag yourself works too.
+[GitHub Actions](.github/workflows/build.yml) builds Waveline from source in the devkitPro container on every push. To publish a release, change the version in [`VERSION`](VERSION) and push to `main`. The workflow creates the `v<version>` tag and a release with `Waveline.cia`, `Waveline.3dsx`, `Waveline-Setup.exe`, a zip with the SD card layout and docs, and `SHA256SUMS.txt`. Versions with a `-` (e.g. `1.1.0-beta1`) are marked as pre-releases. A full release (no `-`) automatically deletes all pre-releases and their tags. Pushing a `v*` tag yourself works too.
 
 ```bash
-echo 1.0.0-beta2 > VERSION && git commit -am "Release 1.0.0-beta2" && git push
+echo 1.0.1 > VERSION && git commit -am "Release 1.0.1" && git push
 ```
 
 ## Repository layout

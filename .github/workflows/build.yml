@@ -20,6 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
+    outputs:
+      tag: ${{ steps.rel.outputs.tag }}
     env:
       DEVKITPRO: /opt/devkitpro
       DEVKITARM: /opt/devkitpro/devkitARM
@@ -117,3 +119,22 @@ jobs:
           body_path: release-notes.md
           prerelease: ${{ contains(steps.rel.outputs.tag, '-') }}
           files: dist/*
+
+  # A full release (no "-" in the version) replaces the betas: delete every
+  # pre-release and its tag. Only releases marked as pre-releases are touched.
+  remove-prereleases:
+    needs: build
+    if: needs.build.outputs.tag != '' && !contains(needs.build.outputs.tag, '-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete pre-releases and their tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release list -R "$REPO" --limit 200 --json tagName,isPrerelease \
+            -q '.[] | select(.isPrerelease) | .tagName' > prereleases.txt
+          cat prereleases.txt
+          while read -r tag; do
+            [ -n "$tag" ] && gh release delete "$tag" -R "$REPO" --cleanup-tag --yes
+          done < prereleases.txt

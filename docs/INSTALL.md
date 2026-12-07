@@ -82,7 +82,7 @@ The phone's code works **once**, expires within minutes, and is useless without 
 
 ---
 
-The PC method follows. Use it if you prefer a PC, if the 3DS camera has trouble reading your phone's screen, or if you want the SD card option.
+The PC method follows. Use it if you prefer a PC, if phone sign-in can't reach your 3DS on your Wi-Fi, or if you want the SD card option.
 
 ## Step 3 (PC): Connect your account with Waveline Setup
 
