@@ -59,10 +59,10 @@ No phone camera? Use **Waveline-Setup.exe** on Windows (QR code over Wi-Fi, or s
 
 ## 📦 Releases
 
-Push a tag such as `v1.0.0` or `v1.0.0-beta2` and [GitHub Actions](.github/workflows/build.yml) builds Waveline from source in the devkitPro container, then publishes a release with `Waveline.cia` attached. Tags with a `-` are marked as pre-releases.
+[GitHub Actions](.github/workflows/build.yml) builds Waveline from source in the devkitPro container on every push. To publish a release, change the version in [`VERSION`](VERSION) and push to `main`. The workflow creates the `v<version>` tag and a release with only `Waveline.cia` attached. Versions with a `-` (e.g. `1.0.0-beta2`) are marked as pre-releases. Pushing a `v*` tag yourself works too.
 
 ```bash
-git tag v1.0.0-beta2 && git push origin v1.0.0-beta2
+echo 1.0.0-beta2 > VERSION && git commit -am "Release 1.0.0-beta2" && git push
 ```
 
 ## Repository layout
