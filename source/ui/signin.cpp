@@ -176,7 +176,7 @@ public:
             const char* pc[] = {"1. Open Waveline Setup on your PC", "2. Connect your Spotify account there",
                                 "3. Show the QR code to the 3DS camera", "Keep both on the same Wi-Fi network."};
             const char* ph[] = {"1. Finish logging in on your phone", "2. Your phone shows changing QR codes",
-                                "3. Hold it 15-25 cm away, keep it still", "Turn up the phone's screen brightness."};
+                                "3. Hold it 20-30 cm away, keep it still", "Unreadable? Lower the phone's brightness."};
             const char** steps = phone_.active() ? ph : pc;
             for (int i = 0; i < 4; i++) text(steps[i], 20, 48 + i * 22, S, i == 3 ? t.textDim : t.text, Left, 290);
             if (parts_.total() == 0) {
@@ -185,7 +185,7 @@ public:
                 char buf[96];
                 if (st.frames == 0) snprintf(buf, sizeof buf, "Starting the camera\xE2\x80\xA6");
                 else if (st.seen == 0) snprintf(buf, sizeof buf, "No code in view yet (%lu frames checked)", (unsigned long)st.frames);
-                else snprintf(buf, sizeof buf, "Code seen %lu/%lu frames, unreadable %lu. Hold steady.",
+                else snprintf(buf, sizeof buf, "Seen %lu/%lu, unreadable %lu: lower phone brightness, move back",
                               (unsigned long)st.seen, (unsigned long)st.frames, (unsigned long)st.unreadable);
                 text(buf, 20, 142, XS, t.textDim, Left, 290);
             }

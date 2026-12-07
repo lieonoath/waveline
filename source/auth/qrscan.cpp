@@ -90,6 +90,15 @@ bool QrScanner::start(std::string& err)
         stop();
         return false;
     }
+    // Expose for the code, not the room: a bright phone screen in a darker room was
+    // overexposed (white blooming into the black modules: "seen but unreadable").
+    // "Letter" mode is the camera's high-contrast preset for text and documents; then
+    // meter exposure and white balance on the viewfinder box only (camera pixels of
+    // the square drawn on the top screen). Best effort: older firmware may refuse.
+    CAMU_SetPhotoMode(SELECT_OUT1, PHOTO_MODE_LETTER);
+    CAMU_SetAutoExposure(SELECT_OUT1, true);
+    CAMU_SetAutoExposureWindow(SELECT_OUT1, 130, 50, 380, 380);
+    CAMU_SetAutoWhiteBalanceWindow(SELECT_OUT1, 130, 50, 380, 380);
     transferBytes_ = tb;
     cur_ = 0;
     running_ = true;

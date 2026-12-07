@@ -76,7 +76,7 @@ No PC needed. If your Waveline has no **Sign in with phone** button, this build 
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
 4. Log in on Spotify's website and tap **Agree**.
 5. Tap **Send to my 3DS** on your phone. This needs the phone and the 3DS on the same Wi-Fi.
-   If the phone can't reach the 3DS (other network, guest Wi-Fi, mobile data), use the cycling QR codes below the button instead. On the 3DS press **A: Scan phone's code** and hold the phone 20–30 cm (8–12 in) from the 3DS outer camera, with the phone's brightness up and the phone held still.
+   If the phone can't reach the 3DS (other network, guest Wi-Fi, mobile data), use the cycling QR codes below the button instead. On the 3DS press **A: Scan phone's code** and hold the phone 20–30 cm (8–12 in) from the 3DS outer camera, with the phone held still. If the 3DS says **unreadable**, turn the phone's brightness down to about half.
 6. The 3DS signs in and opens the Home screen. Done: skip to [Step 5](#step-5-play).
 
 The phone's code works **once**, expires within minutes, and is useless without a secret that never leaves your 3DS. Your password and Spotify tokens are never shown on either screen.
@@ -158,7 +158,7 @@ The touch screen works everywhere: tap to open, drag to scroll, **hold** an item
 | Setup says **port 8888 on this PC is busy** | Another program uses that port. Close it (or restart the PC) and try again. |
 | **403 / "user not registered"** during setup | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
 | 3DS: **"Couldn't reach your PC"** | Same Wi-Fi? Allow the setup tool in Windows Firewall (Private). Try **Change network**. Some routers isolate devices ("AP/client isolation"); use the SD card method. |
-| Phone sign-in: the 3DS won't read the phone's code | Turn the phone's brightness up, hold it steady about 20 cm away, avoid reflections, and tilt it slightly. Or use the PC method. |
+| Phone sign-in: the 3DS won't read the phone's code | First try **Send to my 3DS** (same Wi-Fi), which needs no camera. If you must scan: if the 3DS says *unreadable*, turn the phone's brightness down to about half, hold it steady 20–30 cm away, and avoid reflections. Or use the PC method. |
 | Phone sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
 | Phone sign-in: **"That code belongs to a different sign-in"** | You scanned an old code. On the 3DS choose **New QR code** and start again. |
 | 3DS: **"QR code has expired or was already used"** | Click **New QR code** in the setup tool. |
