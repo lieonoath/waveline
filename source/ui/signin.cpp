@@ -71,7 +71,7 @@ public:
         if (mode_ == Mode::Working) return;
         if (mode_ == Mode::Phone) {
             if (in.key(KEY_Y)) startPhone();
-            else if (in.action(input::Action::Back)) { mode_ = Mode::Welcome; }
+            else if (in.action(input::Action::Back)) { lan_.stop(); mode_ = Mode::Welcome; }
             return;
         }
         bool phoneOn = phone::enabled();
@@ -165,7 +165,7 @@ public:
             return;
         }
         if (mode_ == Mode::Phone) {
-            if (header("Sign in with phone", true, in)) { mode_ = Mode::Welcome; return; }
+            if (header("Sign in with phone", true, in)) { lan_.stop(); mode_ = Mode::Welcome; return; }
             const auto& l = wrap(lan_.listening()
                                      ? "Type the address on the top screen into your phone's browser (Safari, Chrome...). "
                                        "Waveline signs in as soon as you tap Send to my 3DS on your phone."
@@ -174,7 +174,7 @@ public:
                                  textScale(S), 288, 5);
             for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 44 + i * lineHeight(S), S, t.textDim);
             if (button("New code  (Y)", 16, 150, 140, 32, in, false, Icon::Refresh)) { startPhone(); return; }
-            if (button("Back  (B)", 164, 150, 140, 32, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
+            if (button("Back  (B)", 164, 150, 140, 32, in, false, Icon::Back)) { lan_.stop(); mode_ = Mode::Welcome; return; }
             text(lan_.listening() ? "Not working? Check the phone isn't on mobile data or guest Wi-Fi."
                                   : "Problem: " + lan_.error(),
                  160, 200, XS, lan_.listening() ? t.textFaint : t.danger, Center, 300);

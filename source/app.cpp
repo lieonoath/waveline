@@ -387,6 +387,12 @@ void App::replace(std::unique_ptr<Screen> s)
     transitionDir_ = 1;
 }
 
+void App::closeScreens()
+{
+    while (!stack_.empty()) stack_.pop_back();   // newest first
+    graveyard_.clear();
+}
+
 void App::openOverlay(std::unique_ptr<Overlay> o) { overlays_.push_back(std::move(o)); }
 
 void App::toast(const std::string& msg, ToastKind kind)

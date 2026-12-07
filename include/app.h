@@ -119,6 +119,9 @@ public:
     void popToRoot();
     void replace(std::unique_ptr<Screen> s);      // replace whole stack
     Screen* top() const { return stack_.empty() ? nullptr : stack_.back().get(); }
+    // Destroys every screen. Called at shutdown while sockets, camera etc. are still
+    // up, so screens can release what they hold (e.g. the sign-in Wi-Fi listener).
+    void closeScreens();
     bool isTop(const char* id) const;
     void openOverlay(std::unique_ptr<Overlay> o);
     void closeOverlays() { overlays_.clear(); }

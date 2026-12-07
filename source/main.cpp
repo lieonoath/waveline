@@ -105,6 +105,9 @@ int main(int, char**)
     net::abortAll();
     net::stopWorkers();
     a.closeOverlays();
+    // Screens may hold sockets (sign-in Wi-Fi listener) or the camera: release them
+    // before those services shut down. Closing a socket after socExit() crashed.
+    a.closeScreens();
     art::shutdown();
     net::httpGlobalExit();
     net::exitSockets();

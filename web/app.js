@@ -25,7 +25,10 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function show(id) {
-    ['view-landing', 'view-start', 'view-send', 'view-ready', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
+    ['view-landing', 'view-start', 'view-send', 'view-ready', 'view-error'].forEach(function (v) {
+      var el = $(v);
+      if (el) el.hidden = v !== id;
+    });
   }
 
   function fail(title, text) {
@@ -240,7 +243,11 @@
       else show('view-landing');
     }
   }
-  // Scanning a new 3DS code while this tab is open only changes the #fragment.
+  // Never fail silently: show unexpected script errors on the page.
+  window.addEventListener('error', function (e) {
+    try { fail('Something went wrong on this page', String(e.message || e) + '. Reload the page and try again.'); } catch (x) { /* ignore */ }
+  });
+  // Opening a new 3DS address while this tab is open only changes the #fragment.
   window.addEventListener('hashchange', route);
   // Back from the 3DS's page may restore this page from the back/forward cache.
   window.addEventListener('pageshow', function (e) { if (e.persisted) route(); });
