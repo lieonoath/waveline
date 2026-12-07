@@ -8,3 +8,4 @@ windows-setup/build/
 release/
 s3ds-data/
 *.zip
+*.bundle
