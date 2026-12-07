@@ -13,7 +13,7 @@ g++ -std=gnu++17 -O1 -g -Wall -Wextra -Wno-unused-parameter -DQUIRC_MAX_REGIONS=
   source/networking/http.cpp source/networking/network.cpp \
   source/spotify/types.cpp source/spotify/auth.cpp source/spotify/api.cpp \
   source/spotify/playback.cpp source/spotify/devices.cpp source/spotify/search.cpp \
-  source/spotify/library.cpp source/spotify/phonelogin.cpp source/lyrics/lrclib.cpp source/auth/qrdecode.cpp tests/host_tests.cpp \
+  source/spotify/library.cpp source/spotify/phonelogin.cpp source/lyrics/lrclib.cpp source/auth/qrdecode.cpp source/auth/lanreceiver.cpp tests/host_tests.cpp \
   "$OUT"/*.o \
   -ljson-c -lcurl -lmbedcrypto -lpthread -lm -o "$OUT/host_tests"
 export S3DS_DATA="$OUT/data"

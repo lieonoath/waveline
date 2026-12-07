@@ -36,6 +36,7 @@ function lineReader(proc) {
   const startUrl = (await next()).replace(/^START /, '');
   const state = (await next()).replace(/^STATE /, '');
   const challenge = new URLSearchParams(startUrl.split('#')[1]).get('c');
+  const lanHost = new URLSearchParams(startUrl.split('#')[1]).get('h');
   await new Promise((r) => setTimeout(r, 600));   // let the HTTP server start
 
   const browser = await chromium.launch();
@@ -71,13 +72,29 @@ function lineReader(proc) {
   });
   await page.fill('#client-id', clientId);
   await page.click('#continue');
+  // Preferred path: the page opens the 3DS's own address with the code.
+  check(/^[0-9a-f]{12}$/.test(lanHost || ''), '3DS QR code carries its LAN address (h=)');
+  await page.waitForSelector('#send-wifi:not([hidden])');
+  check(await page.isVisible('#qr'), 'QR codes shown below the Send button as a fallback');
+  await page.click('#send-wifi');
+  await page.waitForURL(/\/c\?/, { timeout: 10000 }).catch(() => {});
+  check(page.url().startsWith('http://127.0.0.1:' + parseInt(lanHost.slice(8), 16) + '/c?'), 'phone opens the 3DS address after login');
+  check((await page.textContent('body')).includes('Sent to your 3DS'), 'the 3DS answers "Sent to your 3DS"');
+  host.stdin.write('lan\n');
+  let lr = await next();
+  check(lr.startsWith('LAN OK') && lr.includes(`cid=${clientId}`) && lr.includes(`codelen=${fakeCode.length}`),
+        '3DS received the code over Wi-Fi and it passes the 3DS checks');
+  // Fallback: Back (as after a failed connection) shows the QR codes.
+  await page.goBack();
   await page.waitForSelector('#view-code:not([hidden])');
+  check(await page.isVisible('#send-wifi') && (await page.textContent('#code-intro')).includes('reach the 3DS'),
+        'going back shows the QR codes and a retry button');
   const p = authUrl ? authUrl.searchParams : new URLSearchParams();
   check(authUrl && authUrl.pathname === '/authorize', 'sent to Spotify /authorize');
   check(p.get('client_id') === clientId && p.get('response_type') === 'code', 'client_id and response_type');
   check(p.get('redirect_uri') === PAGE, 'redirect_uri is the page address');
   check(p.get('code_challenge') === challenge && p.get('code_challenge_method') === 'S256', 'PKCE challenge from the 3DS (S256)');
-  check(p.get('state') === state + '.' + clientId, 'state from the 3DS (+ Client ID for cross-tab returns)');
+  check(p.get('state') === state + '.' + clientId + '.' + lanHost, 'state from the 3DS (+ Client ID and 3DS address for cross-tab returns)');
   check((p.get('scope') || '').includes('user-modify-playback-state'), 'playback scopes requested');
   check(!page.url().includes('code='), 'code removed from the address bar');
   if (shots) await page.screenshot({ path: path.join(shots, 'phone-3-code.png'), fullPage: true });
@@ -160,11 +177,33 @@ function lineReader(proc) {
   // Spotify returns to a different browser (e.g. via the Spotify app): no sessionStorage.
   const other = await browser.newContext(devices['iPhone 13']);
   const page3 = await other.newPage();
-  await page3.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}`);
-  check(await page3.isVisible('#view-code'), 'sign-in completes when the login returns to another browser');
-  r = await scanAll(page3, [], 'other');
-  check(r.startsWith('REPLY OK'), 'that code is accepted by the 3DS checks too');
+  await page3.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}.${lanHost}`);
+  await page3.click('#send-wifi');
+  await page3.waitForURL(/\/c\?/, { timeout: 10000 }).catch(() => {});
+  host.stdin.write('lan\n');
+  lr = await next();
+  check(lr.startsWith('LAN OK'), 'login returning to another browser still reaches the 3DS over Wi-Fi');
   await other.close();
+  // Older 3DS builds (no h=), in a fresh browser: QR codes straight away.
+  const ctx5 = await browser.newContext(devices['iPhone 13']);
+  const page5 = await ctx5.newPage();
+  await page5.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}`);
+  check(await page5.isVisible('#view-code') && !(await page5.isVisible('#send-wifi')),
+        'without a 3DS address the QR codes show directly');
+  r = await scanAll(page5, [], 'other');
+  check(r.startsWith('REPLY OK'), 'that code is accepted by the 3DS checks too');
+  await ctx5.close();
+
+  // 3DS unreachable (phone on another network): the browser shows an error; Back gives the QR codes.
+  const ctx4 = await browser.newContext(devices['iPhone 13']);
+  const page4 = await ctx4.newPage();
+  await page4.goto(`${PAGE}?code=${fakeCode}&state=${state}.${clientId}.7f0000010001`);
+  await page4.click('#send-wifi');
+  await page4.waitForTimeout(800);
+  await page4.goBack().catch(() => {});
+  await page4.waitForSelector('#view-code:not([hidden])', { timeout: 10000 }).catch(() => {});
+  check(await page4.isVisible('#view-code'), 'unreachable 3DS: Back shows the QR codes');
+  await ctx4.close();
 
   if (live) {
     host.stdin.write('exchange\n');

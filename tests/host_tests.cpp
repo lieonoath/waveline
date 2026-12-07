@@ -13,13 +13,23 @@
 
 #include <json-c/json.h>
 
+#include "auth/lanreceiver.h"
+#include "auth/qrdecode.h"
+
 extern "C" {
 #include "qrcodegen.h"
-#include "auth/qrdecode.h"
 #include "quirc.h"
 }
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <atomic>
 #include <iostream>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include <cstdio>
@@ -306,6 +316,77 @@ static void testRgb565Decode()
     CHECK(d.stats().frames == 2 && d.stats().seen == 2 && d.stats().unreadable == 0);
 }
 
+// Minimal HTTP client for the LAN receiver test.
+static std::string rawGet(uint16_t port, const std::string& target, bool sendNothing = false)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(fd, (struct sockaddr*)&a, sizeof a) != 0) { close(fd); return "CONNECT_FAIL"; }
+    if (!sendNothing) {
+        std::string req = "GET " + target + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        (void)!send(fd, req.data(), req.size(), 0);
+    }
+    std::string out;
+    char buf[1024];
+    ssize_t n;
+    while ((n = recv(fd, buf, sizeof buf, 0)) > 0) out.append(buf, (size_t)n);
+    close(fd);
+    return out;
+}
+
+static void testLanReceiver()
+{
+    using namespace spotify;
+    phone::Session s;
+    CHECK(phone::begin("https://example.github.io/s3ds/", "", s));
+    auth::LanReceiver lan;
+    std::string host;
+    CHECK(lan.start(htonl(INADDR_LOOPBACK), host));
+    CHECK(host.size() == 12 && host.compare(0, 8, "7f000001") == 0);
+    CHECK(strtol(host.substr(8).c_str(), nullptr, 16) == lan.port());
+    s.lanHost = host;
+    CHECK(phone::startUrl(s).find("&h=" + host) != std::string::npos);
+
+    std::string cidOk = "0123456789abcdef0123456789abcdef", code = "AQ" + std::string(300, 'x');
+    auto validate = [&](const std::string& r, std::string& err) {
+        std::string cid, c;
+        return phone::parseReply(r, s, cid, c, err);
+    };
+    // Runs one request in a thread while "the UI" polls, like the 3DS frame loop.
+    auto roundTrip = [&](const std::string& target, bool idle, std::string& reply) {
+        std::string resp;
+        std::thread t([&] { resp = rawGet(lan.port(), target, idle); });
+        bool got = false;
+        for (int i = 0; i < 200 && !got; i++) {
+            got = lan.poll(validate, reply);
+            usleep(5000);
+            if (!got && !resp.empty()) break;
+        }
+        t.join();
+        return std::make_pair(got, resp);
+    };
+    std::string reply;
+    auto r = roundTrip("/favicon.ico", false, reply);
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 404") == 0);
+    r = roundTrip("/", true, reply);   // idle "preconnect" socket: closed without an answer
+    CHECK(!r.first && r.second.empty());
+    r = roundTrip("/c?s=wrongstatewrongstate&id=" + cidOk + "&code=" + code, false, reply);
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 400") == 0 && r.second.find("different sign-in") != std::string::npos);
+    r = roundTrip("/c?s=" + s.state + "&id=" + cidOk + "&code=<script>", false, reply);
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 400") == 0 && r.second.find("<script>") == std::string::npos);
+    r = roundTrip("/c?s=" + s.state + "&id=" + cidOk + "&code=" + code, false, reply);
+    CHECK(r.first && r.second.compare(0, 12, "HTTP/1.1 200") == 0 && r.second.find("Sent to your 3DS") != std::string::npos);
+    CHECK(reply == "S3DSP1;" + s.state + ";" + cidOk + ";" + code);
+    lan.stop();
+    CHECK(!lan.listening() && rawGet(lan.port() ? lan.port() : 47850, "/") == "CONNECT_FAIL");
+    // No address (e.g. no Wi-Fi): not started, and the QR code has no h=.
+    CHECK(!lan.start(0, host));
+}
+
 static void testReplyAssembler()
 {
     using namespace spotify;
@@ -417,12 +498,43 @@ static int phoneE2E(const std::string& pageUrl, bool live)
 {
     spotify::phone::Session s;
     if (!spotify::phone::begin(pageUrl, "", s)) return 1;
+    // Listen like the 3DS does, on loopback; the page opens it after the Spotify login.
+    auth::LanReceiver lan;
+    std::string lanHost;
+    if (lan.start(htonl(INADDR_LOOPBACK), lanHost)) s.lanHost = lanHost;
+    std::mutex lanMu;
+    std::string lanResult = "LAN NONE";
+    std::atomic<bool> lanQuit{false};
+    std::thread lanThread([&] {
+        while (!lanQuit) {
+            std::string reply, lastErr;
+            bool got = lan.poll(
+                [&](const std::string& r, std::string& err) {
+                    std::string cid, code;
+                    bool ok = spotify::phone::parseReply(r, s, cid, code, err);
+                    std::lock_guard<std::mutex> g(lanMu);
+                    lanResult = ok ? "LAN OK cid=" + cid + " codelen=" + std::to_string(code.size())
+                                   : "LAN REJECTED err=" + err;
+                    return ok;
+                },
+                reply);
+            (void)got;
+            usleep(10000);
+        }
+    });
     printf("START %s\n", spotify::phone::startUrl(s).c_str());
     printf("STATE %s\n", s.state.c_str());
     fflush(stdout);
     std::string line, lastCid, lastCode;
     spotify::phone::ReplyAssembler parts;
     while (std::getline(std::cin, line)) {
+        if (line == "lan") {   // what the LAN receiver got since the last "lan" command
+            std::lock_guard<std::mutex> g(lanMu);
+            printf("%s\n", lanResult.c_str());
+            lanResult = "LAN NONE";
+            fflush(stdout);
+            continue;
+        }
         if (line == "exchange") {
             // A made-up code must be refused by Spotify with a friendly message.
             std::string err;
@@ -453,6 +565,8 @@ static int phoneE2E(const std::string& pageUrl, bool live)
         printf("REPLY %s cid=%s codelen=%zu err=%s\n", ok ? "OK" : "REJECTED", cid.c_str(), code.size(), err.c_str());
         fflush(stdout);
     }
+    lanQuit = true;
+    lanThread.join();
     return 0;
 }
 
@@ -483,6 +597,7 @@ int main(int argc, char** argv)
     testAccountStore();
     testPhoneLogin();
     testReplyAssembler();
+    testLanReceiver();
     testRgb565Decode();
     if (live) {
         testLiveSpotifyUnauth();

@@ -75,7 +75,8 @@ No PC needed. If your Waveline has no **Sign in with phone** button, this build 
 3. The first time, paste your **Client ID** (from Step 2) and tap **Continue to Spotify**. The page remembers it for next time.
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
 4. Log in on Spotify's website and tap **Agree**.
-5. Your phone now shows a large QR code. On the 3DS press **A: Scan phone's code** and hold the phone 15–25 cm (6–10 in) in front of the 3DS outer camera, with the phone's brightness up.
+5. Tap **Send to my 3DS** on your phone. This needs the phone and the 3DS on the same Wi-Fi.
+   If the phone can't reach the 3DS (other network, guest Wi-Fi, mobile data), use the cycling QR codes below the button instead. On the 3DS press **A: Scan phone's code** and hold the phone 20–30 cm (8–12 in) from the 3DS outer camera, with the phone's brightness up and the phone held still.
 6. The 3DS signs in and opens the Home screen. Done: skip to [Step 5](#step-5-play).
 
 The phone's code works **once**, expires within minutes, and is useless without a secret that never leaves your 3DS. Your password and Spotify tokens are never shown on either screen.

@@ -50,11 +50,19 @@
     <p class="muted small">Spotify Premium is needed to control playback.</p>
   </section>
 
+  <!-- Back from Spotify: sending the code to the 3DS over Wi-Fi -->
+  <section id="view-send" class="card center" hidden>
+    <h2>Sending to your 3DS…</h2>
+    <p class="muted">Keep your 3DS on the Waveline sign-in screen.</p>
+    <button id="send-qr" class="secondary">Show QR code instead</button>
+  </section>
+
   <!-- Back from Spotify: show the code for the 3DS camera -->
   <section id="view-code" class="card center" hidden>
     <h2>Almost done!</h2>
-    <p>On your 3DS press <b>A&nbsp;Scan phone's code</b> and point the camera at this code.
-       It changes a few times a second; hold still until the 3DS has every part.</p>
+    <p id="code-intro"></p>
+    <button id="send-wifi" class="primary" hidden>Send to my 3DS</button>
+    <p class="muted small">The code changes a few times a second; hold still until the 3DS has every part.</p>
     <canvas id="qr" width="10" height="10" aria-label="Sign-in code for your 3DS"></canvas>
     <div id="qr-dots" class="dots" aria-hidden="true"></div>
     <ul class="tips">

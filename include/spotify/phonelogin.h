@@ -30,6 +30,7 @@ struct Session {
     std::string challenge;
     std::string state;
     std::string clientId;   // known in advance (built-in / previous login) or empty
+    std::string lanHost;    // h= value when the 3DS listens on the LAN (see auth/lanreceiver.h)
     bool active() const { return !verifier.empty(); }
     void wipe();
 };

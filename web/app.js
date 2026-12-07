@@ -1,13 +1,14 @@
 // Waveline phone sign-in page.
 //
 // Flow (OAuth 2.0 Authorization Code + PKCE, RFC 7636):
-//   1. The 3DS shows a QR code: <this page>#v=1&c=<S256 challenge>&s=<state>[&id=<client id>]
+//   1. The 3DS shows a QR code: <this page>#v=1&c=<S256 challenge>&s=<state>[&id=<client id>][&h=<3DS address>]
 //      The PKCE verifier stays on the 3DS; this page never sees it.
 //   2. This page sends the user to Spotify's login with that challenge and state.
 //   3. Spotify redirects back here with ?code=...&state=...
-//   4. This page shows "S3DSP1;<state>;<client id>;<code>" to the 3DS, split into
-//      a few small cycling QR codes. The 3DS joins them and redeems the code
-//      together with its verifier.
+//   4. The page opens the 3DS's own address on the home network (h= in the QR code)
+//      with the code; the 3DS redeems it together with its verifier. If the phone
+//      can't reach the 3DS, it shows "S3DSP1;<state>;<client id>;<code>" as a few
+//      small cycling QR codes for the 3DS camera instead.
 // No network requests are made from this page and nothing is sent anywhere.
 'use strict';
 
@@ -25,7 +26,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function show(id) {
-    ['view-landing', 'view-start', 'view-code', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
+    ['view-landing', 'view-start', 'view-send', 'view-code', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
     if (id !== 'view-code' && cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
   }
 
@@ -36,6 +37,12 @@
   }
 
   function isClientId(s) { return /^[0-9a-fA-F]{32}$/.test(s); }
+  // The 3DS's address on the home network: 8 hex digits of IPv4 + 4 of port.
+  function isHost(h) { return /^[0-9a-f]{12}$/.test(h); }
+  function hostUrl(h) {
+    var ip = [0, 2, 4, 6].map(function (i) { return parseInt(h.substr(i, 2), 16); }).join('.');
+    return 'http://' + ip + ':' + parseInt(h.substr(8, 4), 16);
+  }
   function isB64url(s, min, max) { return typeof s === 'string' && s.length >= min && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s); }
 
   function loadSession() {
@@ -75,12 +82,13 @@
 
   // ---- step 1: opened from the 3DS QR code -----------------------------------------------
   function startFromFragment(params) {
-    var c = params.get('c'), s = params.get('s'), id = params.get('id') || '';
-    if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id))) {
+    var c = params.get('c'), s = params.get('s'), id = params.get('id') || '', h = params.get('h') || '';
+    if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id)) ||
+        (h && !isHost(h))) {
       fail('This link is incomplete', 'Scan the QR code on your 3DS again with your camera app.');
       return;
     }
-    var session = { c: c, s: s, id: id, t: Date.now() };
+    var session = { c: c, s: s, id: id, h: h, t: Date.now() };
     saveSession(session);
     // Keep the challenge out of the address bar and browser history.
     history.replaceState(null, '', redirectUri);
@@ -116,9 +124,9 @@
         client_id: id,
         response_type: 'code',
         redirect_uri: redirectUri,
-        // The Client ID rides along in `state` so the page can finish even if Spotify's
-        // login returns to a different tab or browser (e.g. via the Spotify app).
-        state: session.s + '.' + id,
+        // The Client ID (and the 3DS's address) ride along in `state` so the page can finish
+        // even if Spotify's login returns to a different tab or browser (e.g. the Spotify app).
+        state: session.s + '.' + id + (session.h ? '.' + session.h : ''),
         code_challenge: session.c,
         code_challenge_method: 'S256',
         scope: SCOPES
@@ -139,10 +147,11 @@
       return;
     }
     var code = query.get('code'), state = query.get('state') || '';
-    var dot = state.indexOf('.');
-    var s3ds = dot > 0 ? state.slice(0, dot) : state;
-    var cid = dot > 0 ? state.slice(dot + 1) : (session && session.cid);
-    if (!isB64url(s3ds, 16, 64) || !isClientId(cid || '')) {
+    var sp = state.split('.');
+    var s3ds = sp[0];
+    var cid = sp.length > 1 ? sp[1] : (session && session.cid);
+    var host = sp.length > 2 ? sp[2] : (session && session.h) || '';
+    if (!isB64url(s3ds, 16, 64) || !isClientId(cid || '') || (host && !isHost(host)) || sp.length > 3) {
       clearSession();
       fail('This sign-in expired', 'Start again from your 3DS: choose New QR code and scan it with this phone.');
       return;
@@ -162,11 +171,34 @@
     session = session || {};
     session.s = s3ds;
     session.cid = cid;
+    session.h = host;
     session.t = Date.now();
     session.reply = 'S3DSP1;' + session.s + ';' + session.cid + ';' + code;
     saveSession(session);
-    renderCode(session.reply);
+    renderCode(session.reply, session);
   }
+
+  // ---- step 3: hand the code to the 3DS ------------------------------------------------------
+  // Preferred: open the 3DS's own address (it listens on the home network while it shows its
+  // QR code). A top-level navigation, not a fetch, so it works from this HTTPS page. The code
+  // is single-use and useless without the PKCE verifier that never leaves the 3DS.
+  // Started by a tap (not automatically): browsers treat an automatic navigation right after
+  // load as a redirect and drop this page from history, so Back couldn't return to the QR codes.
+  function sendToConsole(session) {
+    session.sent = true;
+    saveSession(session);
+    show('view-send');
+    $('send-qr').onclick = function () { window.stop(); renderCode(session.reply, session); };
+    // If the 3DS can't be reached the browser may wait a long time: stop and fall back.
+    // (When the 3DS answers, this page is gone before the timer fires.)
+    if (sendTimer) clearTimeout(sendTimer);
+    sendTimer = setTimeout(function () {
+      if (!$('view-send').hidden) { window.stop(); renderCode(session.reply, session); }
+    }, 6000);
+    var q = new URLSearchParams({ s: session.s, id: session.cid, code: session.reply.split(';')[3] });
+    location.assign(hostUrl(session.h) + '/c?' + q.toString());
+  }
+  var sendTimer = null;
 
   // Spotify's codes are a few hundred characters: as one QR code (about 69x69) that is
   // too dense for the 3DS camera (0.3 MP, fixed focus). Split the reply into small
@@ -212,8 +244,19 @@
     canvas.dataset.text = text;
   }
 
-  function renderCode(text) {
+  function renderCode(text, session) {
     show('view-code');
+    // With the 3DS's address: one tap sends the login over Wi-Fi; the QR codes are the fallback.
+    var wifi = !!(session && session.h);
+    var send = $('send-wifi');
+    send.hidden = !wifi;
+    send.textContent = session && session.sent ? 'Try sending to my 3DS again' : 'Send to my 3DS';
+    send.onclick = function () { sendToConsole(session); };
+    $('code-intro').textContent = !wifi
+      ? 'On your 3DS press A (Scan phone\u2019s code) and point the camera at this code.'
+      : session.sent
+        ? 'Your phone couldn\u2019t reach the 3DS (is it on the same Wi-Fi?). Try again, or on your 3DS press A and scan the code below.'
+        : 'Tap the button to finish. (Phone on another network? On your 3DS press A and scan the code below.)';
     $('guide').hidden = true;
     var canvas = $('qr');
     var parts = splitReply(text);
@@ -254,12 +297,14 @@
       startFromFragment(frag);
     } else {
       var existing = loadSession();
-      if (existing && existing.reply) renderCode(existing.reply);
+      if (existing && existing.reply) renderCode(existing.reply, existing);
       else if (existing) renderStart(existing);
       else show('view-landing');
     }
   }
   // Scanning a new 3DS code while this tab is open only changes the #fragment.
   window.addEventListener('hashchange', route);
+  // Back from the 3DS's page may restore this page from the back/forward cache.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) route(); });
   route();
 })();

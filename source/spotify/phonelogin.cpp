@@ -62,6 +62,7 @@ void Session::wipe()
     wipeString(challenge);
     wipeString(state);
     clientId.clear();
+    lanHost.clear();
     pageUrl.clear();
 }
 
@@ -86,6 +87,7 @@ std::string startUrl(const Session& s)
     // Fragment: never sent to the web server, so it doesn't end up in access logs.
     std::string u = s.pageUrl + "#v=1&c=" + s.challenge + "&s=" + s.state;
     if (!s.clientId.empty()) u += "&id=" + s.clientId;
+    if (!s.lanHost.empty()) u += "&h=" + s.lanHost;
     return u;
 }
 

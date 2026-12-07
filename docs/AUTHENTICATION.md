@@ -59,8 +59,9 @@ Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same A
                                          (client_id, challenge, S256, state, redirect_uri = page)
                                       4. ◄── redirect to <page>?code=…&state=…
                                          page checks state, removes ?code from history
-                                      5. reply = S3DSP1;<state>;<client id>;<code>
-                                         shown as ~10 small cycling QR codes
+                                      5. "Send to my 3DS" → http://<3DS>/c?s=…&code=…
+                                         (fallback: reply = S3DSP1;<state>;<client id>;<code>
+                                         shown as ~10 small cycling QR codes)
                                          S3D2<i><n><tag><part of reply>
  6. ◄─── 3DS camera ───
     collects every part (any order), joins them,
@@ -68,6 +69,7 @@ Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same A
     ◄── refresh token → account.dat (encrypted, as above)
 ```
 
+* **Sending over Wi-Fi (default).** While the 3DS shows its QR code it listens on the home network (TCP 47850–47859), and the QR code includes its address (`h=`). After the Spotify login the page shows **Send to my 3DS**, which opens `http://<3DS address>/c?s=<state>&id=<client id>&code=<code>`. The 3DS checks the state, answers with a short confirmation page and redeems the code. This is plain HTTP inside the LAN. That is acceptable for this one value for the same reason it can be shown as a QR code: it works once, expires within minutes, and is useless without the PKCE verifier, which never leaves the 3DS. The listener only accepts this one request format, and it stops once the sign-in completes or the screen closes. The page needs a tap to send because browsers drop an automatic navigation from history, which would break going back to the QR codes.
 * **Why several codes.** Spotify's authorization codes are a few hundred characters long. As one QR code that is about 69×69 modules, too dense for the 3DS's 0.3-megapixel fixed-focus camera. The page splits the reply into 29×29 codes (QR version 3) and loops through them; the 3DS keeps the parts it has already read. `<tag>` is the first 4 characters of the state, so parts from an old sign-in are rejected straight away; the full state is still checked after joining.
 * **What the QR codes contain.** The phone's QR code holds only the **authorization code**. Spotify accepts it once and only for a short time, and only together with the PKCE verifier, which never leaves the 3DS. A photo of either QR code is useless. No refresh or access token ever appears on a screen.
 * **What the page stores.** The page is static (HTML/CSS/JS on GitHub Pages or similar). It makes no network requests of its own, loads nothing from third parties, sends no `Referer` and uses a strict Content-Security-Policy.

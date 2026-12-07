@@ -1,6 +1,7 @@
 // Waveline - Sign-in: with a phone (QR both ways), the PC setup app's QR
 // handoff, or an SD card import
 #include "app.h"
+#include "auth/lanreceiver.h"
 #include "auth/qrscan.h"
 #include "core/util.h"
 #include "networking/network.h"
@@ -9,6 +10,8 @@
 #include "ui/widgets.h"
 
 #include <3ds.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -28,12 +31,32 @@ public:
     ~SignInScreen() override
     {
         scanner_.stop();
+        lan_.stop();
         phone_.wipe();
     }
 
     void update(input::State& in, float) override
     {
         in_ = &in;
+        if ((mode_ == Mode::Phone || mode_ == Mode::Scanning) && phone_.active() && lan_.listening()) {
+            // The phone page sends the login straight here over Wi-Fi (see auth/lanreceiver.h).
+            std::string reply;
+            bool got = lan_.poll(
+                [this](const std::string& r, std::string& err) {
+                    std::string cid, code;
+                    bool ok = phone::parseReply(r, phone_, cid, code, err);
+                    std::fill(code.begin(), code.end(), '\0');
+                    return ok;
+                },
+                reply);
+            if (got) {
+                scanner_.stop();
+                lan_.stop();
+                handleQr(reply);
+                std::fill(reply.begin(), reply.end(), '\0');
+                return;
+            }
+        }
         if (mode_ == Mode::Scanning) {
             std::string qr;
             if (scanner_.poll(qr)) {
@@ -113,7 +136,8 @@ public:
             text("your phone", tx, 38, L, t.text);
             const char* steps[] = {"Scan this code with your phone's camera.",
                                    "Log in to Spotify on the page that opens.",
-                                   "Press A here and scan the code your phone shows."};
+                                   lan_.listening() ? "Tap \"Send to my 3DS\" on your phone. Done!"
+                                                    : "Press A here and scan the code your phone shows."};
             float yy = 76;
             for (int i = 0; i < 3; i++) {
                 circle(tx + 8, yy + 8, 8, t.accent);
@@ -182,8 +206,11 @@ public:
         }
         if (mode_ == Mode::Phone) {
             if (header("Sign in with phone", true, in)) { mode_ = Mode::Welcome; return; }
-            const auto& l = wrap("Scan the QR code on the top screen with your phone. When your phone shows a code, "
-                                 "press the button below and point the 3DS camera at it.",
+            const auto& l = wrap(lan_.listening()
+                                     ? "Scan the code on the top screen with your phone, log in, then tap Send to my 3DS "
+                                       "(phone on the same Wi-Fi). Or press A and scan the code your phone shows."
+                                     : "Scan the QR code on the top screen with your phone. When your phone shows a code, "
+                                       "press the button below and point the 3DS camera at it.",
                                  textScale(S), 290, 4);
             for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 44 + i * lineHeight(S), S, t.textDim);
             if (button("Scan phone's code  (A)", 16, 128, 288, 36, in, true, Icon::Qr, true)) { startScan(); return; }
@@ -234,6 +261,8 @@ private:
             mode_ = Mode::Welcome;
             return;
         }
+        std::string host;
+        if (lan_.start((uint32_t)gethostid(), host)) phone_.lanHost = host;
         qrText_ = phone::startUrl(phone_);
         mode_ = Mode::Phone;
     }
@@ -333,6 +362,7 @@ private:
     Mode mode_ = Mode::Welcome;
     auth::QrScanner scanner_;
     phone::ReplyAssembler parts_;
+    auth::LanReceiver lan_;
     phone::Session phone_;
     std::string qrText_;
     std::string error_, status_;
