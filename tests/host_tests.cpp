@@ -14,12 +14,6 @@
 #include <json-c/json.h>
 
 #include "auth/lanreceiver.h"
-#include "auth/qrdecode.h"
-
-extern "C" {
-#include "qrcodegen.h"
-#include "quirc.h"
-}
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -146,33 +140,6 @@ static void testCrypto()
     CHECK(util::hex(h, 4) == "ba7816bf");
 }
 
-static void testHandoff()
-{
-    uint8_t key[32];
-    crypto::randomBytes(key, 32);
-    std::string sid = "AbCdEfGhIjKlMnOpQrStUv";
-    std::string qr = "S3DS1;192.168.1.20:41234;" + sid + ";" + util::base64Encode(key, 32, true, false);
-    std::string url, gotSid;
-    uint8_t gotKey[32];
-    CHECK(spotify::Auth::parseHandoffQr(qr, url, gotSid, gotKey));
-    CHECK(url == "http://192.168.1.20:41234/handoff/" + sid);
-    CHECK(memcmp(key, gotKey, 32) == 0);
-    CHECK(!spotify::Auth::parseHandoffQr("S3DS1;evil.example.com:80;" + sid + ";AAAA", url, gotSid, gotKey));
-    CHECK(!spotify::Auth::parseHandoffQr("hello", url, gotSid, gotKey));
-
-    // Build a body exactly like the Windows utility does and decrypt it.
-    uint8_t nonce[12];
-    crypto::randomBytes(nonce, 12);
-    std::vector<uint8_t> ct;
-    std::string plain = "{\"client_id\":\"abc\",\"refresh_token\":\"rt\"}";
-    crypto::gcmEncrypt(key, nonce, "S3DS-handoff-v1|" + sid, plain, ct);
-    std::string body = "{\"v\":1,\"nonce\":\"" + util::base64Encode(nonce, 12) + "\",\"data\":\"" +
-                       util::base64Encode(ct.data(), ct.size()) + "\"}";
-    std::string out;
-    CHECK(spotify::Auth::decryptHandoff(body, sid, key, out) && out == plain);
-    CHECK(!spotify::Auth::decryptHandoff(body, "WrongSessionIdWrongSess", key, out));
-}
-
 static void testAccountStore()
 {
     auto& a = spotify::Auth::get();
@@ -232,90 +199,7 @@ static void testLiveSpotifyUnauth()
     CHECK(tr.status == 400);
 }
 
-// Cross-implementation check: fetch a handoff served by the Windows setup tool
-// (Waveline-Setup.exe --handoff-test) and decrypt it with the 3DS code path.
-static int handoffClient(const std::string& qr)
-{
-    std::string url, sid, plain;
-    uint8_t key[32];
-    if (!spotify::Auth::parseHandoffQr(qr, url, sid, key)) { printf("handoff: bad QR\n"); return 1; }
-    net::HttpRequest req;
-    req.url = url;
-    req.timeoutMs = 10000;
-    auto resp = net::threadClient().perform(req);
-    bool ok = resp.status == 200 && spotify::Auth::decryptHandoff(resp.body, sid, key, plain);
-    util::Json j(util::jparse(plain));
-    bool fields = j && util::jstr(j.get(), "refresh_token") == "AQD-handoff-test-token" &&
-                  util::jstr(j.get(), "client_id") == "0123456789abcdef0123456789abcdef";
-    auto again = net::threadClient().perform(req);
-    printf("handoff: first GET HTTP %d, decrypt %s, fields %s; second GET HTTP %d (expect 410 or 0=closed)\n", resp.status,
-           ok ? "ok" : "FAILED", fields ? "ok" : "FAILED", again.status);
-    // tampering: flip the key and confirm authentication fails
-    key[0] ^= 1;
-    std::string junk;
-    bool tamper = !spotify::Auth::decryptHandoff(resp.body, sid, key, junk);
-    printf("handoff: wrong key rejected: %s\n", tamper ? "yes" : "NO");
-    net::releaseThreadClient();
-    return ok && fields && (again.status == 410 || again.status == 0) && tamper ? 0 : 1;
-}
-
 // ---- phone sign-in ------------------------------------------------------------------
-// Decodes like the 3DS scanner: auth::QrDecoder at half, then full resolution.
-static bool decodeGray(const std::vector<uint8_t>& gray, int w, int h, std::string& out)
-{
-    auth::QrDecoder d;
-    if (!d.init(w & ~1, h & ~1)) return false;
-    std::vector<uint8_t> img;
-    const uint8_t* p = gray.data();
-    if ((w | h) & 1) {   // crop to even size like the camera's 640x480
-        for (int y = 0; y < (h & ~1); y++) img.insert(img.end(), gray.begin() + y * w, gray.begin() + y * w + (w & ~1));
-        p = img.data();
-    }
-    return d.decode(p, true, out) || d.decode(p, false, out);
-}
-
-// Renders text the way the 3DS does (qrcodegen, ECC M) and decodes it with quirc.
-static bool roundTripQr(const std::string& text, int cell, std::string& out)
-{
-    static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
-    if (!qrcodegen_encodeText(text.c_str(), tmp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN,
-                              qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true))
-        return false;
-    int n = qrcodegen_getSize(qr), size = (n + 8) * cell;
-    std::vector<uint8_t> img((size_t)size * size, 255);
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++) {
-            int mx = x / cell - 4, my = y / cell - 4;
-            if (mx >= 0 && my >= 0 && mx < n && my < n && qrcodegen_getModule(qr, mx, my)) img[(size_t)y * size + x] = 0;
-        }
-    return decodeGray(img, size, size, out);
-}
-
-// The 3DS decodes straight from the camera's RGB565 frames: check that path at both resolutions.
-static void testRgb565Decode()
-{
-    static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
-    const char* text = "S3DS1;192.168.1.20:47830;AbCdEfGhIjKlMnOpQrStUv;0123456789";
-    CHECK(qrcodegen_encodeText(text, tmp, qr, qrcodegen_Ecc_LOW, 1, 40, qrcodegen_Mask_AUTO, true));
-    int n = qrcodegen_getSize(qr), cell = 7, W = 640, H = 480;
-    int ox = (W - n * cell) / 2, oy = (H - n * cell) / 2;
-    std::vector<uint16_t> px(W * H);
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            int mx = (x - ox) / cell, my = (y - oy) / cell;
-            bool dark = x >= ox && y >= oy && mx < n && my < n && qrcodegen_getModule(qr, mx, my);
-            // Dark modules: dim bluish; light: warm white (the camera's colour cast).
-            px[y * W + x] = dark ? (uint16_t)((3 << 11) | (6 << 5) | 8) : (uint16_t)((30 << 11) | (58 << 5) | 25);
-        }
-    auth::QrDecoder d;
-    CHECK(d.init(W, H));
-    std::string out;
-    CHECK(d.decodeRgb565(px.data(), true, out) && out == text);
-    out.clear();
-    CHECK(d.decodeRgb565(px.data(), false, out) && out == text);
-    CHECK(d.stats().frames == 2 && d.stats().seen == 2 && d.stats().unreadable == 0);
-}
-
 // Minimal HTTP client for the LAN receiver test.
 static std::string rawGet(uint16_t port, const std::string& target, bool sendNothing = false)
 {
@@ -405,8 +289,6 @@ static void testPhoneLogin()
     std::string url = phone::startUrl(s);
     CHECK(url == "https://example.github.io/s3ds/#v=1&c=" + s.challenge + "&s=" + s.state);
     CHECK(url.find(s.verifier) == std::string::npos);                // verifier never leaves the console
-    std::string decoded;
-    CHECK(roundTripQr(url, 3, decoded) && decoded == url);
 
     phone::Session k;
     phone::begin("https://example.github.io/s3ds/", "0123456789abcdef0123456789ABCDEF", k);
@@ -431,23 +313,8 @@ static void testPhoneLogin()
     CHECK(!s.active() && s.verifier.empty());
 }
 
-static std::vector<uint8_t> readPgm(const char* path, int& w, int& h)
-{
-    std::vector<uint8_t> px;
-    FILE* f = fopen(path, "rb");
-    if (!f) return px;
-    int maxv = 0;
-    if (fscanf(f, "P5 %d %d %d", &w, &h, &maxv) == 3 && maxv == 255) {
-        fgetc(f);
-        px.resize((size_t)w * h);
-        if (fread(px.data(), 1, px.size(), f) != px.size()) px.clear();
-    }
-    fclose(f);
-    return px;
-}
-
 // End-to-end driver used by tests/phone_e2e.js:
-//   prints the start URL, then reads lines "decode <pgm>" from stdin, joins split replies and checks them.
+//   prints the start URL, then reads commands ("lan", "exchange") from stdin.
 static int phoneE2E(const std::string& pageUrl, bool live)
 {
     spotify::phone::Session s;
@@ -502,15 +369,6 @@ static int phoneE2E(const std::string& pageUrl, bool live)
             fflush(stdout);
             continue;
         }
-        if (line.rfind("decode ", 0) != 0) continue;
-        int w = 0, h = 0;
-        auto px = readPgm(line.substr(7).c_str(), w, h);
-        std::string text, cid, code, err;
-        if (px.empty() || !decodeGray(px, w, h, text)) { printf("DECODE_FAIL\n"); fflush(stdout); continue; }
-        bool ok = spotify::phone::parseReply(text, s, cid, code, err);
-        if (ok) { lastCid = cid; lastCode = code; }
-        printf("REPLY %s cid=%s codelen=%zu err=%s\n", ok ? "OK" : "REJECTED", cid.c_str(), code.size(), err.c_str());
-        fflush(stdout);
     }
     lanQuit = true;
     lanThread.join();
@@ -519,15 +377,6 @@ static int phoneE2E(const std::string& pageUrl, bool live)
 
 int main(int argc, char** argv)
 {
-    if (argc > 2 && strcmp(argv[1], "--handoff") == 0) return handoffClient(argv[2]);
-    if (argc > 2 && strcmp(argv[1], "--decode") == 0) {   // decode one PGM with quirc (density experiments)
-        int w = 0, h = 0;
-        auto px = readPgm(argv[2], w, h);
-        std::string text;
-        if (px.empty() || !decodeGray(px, w, h, text)) { puts("DECODE_FAIL"); return 1; }
-        puts(text.c_str());
-        return 0;
-    }
     if (argc > 2 && strcmp(argv[1], "--phone-e2e") == 0) {
         paths::ensureDirs();
         net::httpGlobalInit();
@@ -540,11 +389,9 @@ int main(int argc, char** argv)
     testLrc();
     testParsing();
     testCrypto();
-    testHandoff();
     testAccountStore();
     testPhoneLogin();
     testLanReceiver();
-    testRgb565Decode();
     if (live) {
         testLiveSpotifyUnauth();
         testLiveLyrics();

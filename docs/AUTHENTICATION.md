@@ -7,44 +7,13 @@ This document explains how Waveline logs in, what is stored where, and how to re
 * No Spotify password is ever entered on the 3DS.
 * No client secret exists anywhere: each user brings their own **public** Client ID, and the OAuth flow is Authorization Code with **PKCE** (RFC 7636).
 * Access and refresh tokens are never written to logs or shown on screen.
-* A long-lived refresh token is **never** put inside a QR code.
+* No access or refresh token ever leaves the 3DS: the phone only ever handles a one-time authorization code.
 * Credentials at rest on the SD card are encrypted and bound to the console.
 * Nothing from Spotify (tokens, user ID, account data) is sent to LRCLIB.
 
-## PC setup tool flow
+## Sign-in (phone over Wi-Fi)
 
-```
- PC (Waveline-Setup.exe)                         Spotify                    3DS (Waveline)
- ─────────────────────────                         ───────                    ────────────────
- 1. user pastes Client ID
- 2. code_verifier = 64 random bytes (base64url)
-    challenge = BASE64URL(SHA256(verifier))
- 3. open browser ─────────► accounts.spotify.com/authorize
-                             ?response_type=code&client_id=…&code_challenge=…
-                             &code_challenge_method=S256&state=<random>
-                             &redirect_uri=http://127.0.0.1:8888/callback&scope=…
- 4. user logs in on Spotify's site, approves
- 5. browser ◄── redirect to 127.0.0.1:8888/callback?code=…&state=…
-    (state is verified)
- 6. POST /api/token  grant_type=authorization_code, code, verifier, client_id
-    ◄── access_token, refresh_token
- 7. GET /v1/me (verifies the account works; shows "Connected as …")
-
- 8a. QR handoff                                                            9a. camera scans QR
-    random 32-byte key K, random session id, 10-min expiry                     S3DS1;<ip>:<port>;<sid>;<K>
-    body = AES-256-GCM_K({client_id, refresh_token, display_name})        10a. GET http://<ip>:<port>/handoff/<sid>
-    QR  = "S3DS1;<LAN-IP>:<port>;<sid>;<K>"                                     decrypt + verify tag
-    one HTTP response, then the listener closes                           11. POST /api/token (refresh) → access token
-                                                                               GET /v1/me → signed in
- 8b. SD card: write SD:/3ds/Waveline/config.json                         9b. import on start, delete the file
-```
-
-### Scopes requested
-`user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played user-library-read user-library-modify playlist-read-private playlist-read-collaborative user-follow-read`
-
-## Phone sign-in (no PC)
-
-Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same Authorization Code + PKCE flow, but the browser part runs on the user's phone, the token exchange runs on the 3DS, and the two talk over the home Wi-Fi. No QR codes are involved.
+Sign-in uses Authorization Code + PKCE. The browser part runs on the user's phone, the token exchange runs on the 3DS, and the two talk over the home Wi-Fi. No PC and no QR codes are involved.
 
 ```
  3DS                                          phone (static page)                 Spotify
@@ -67,12 +36,12 @@ Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same A
     ◄──── GET http://<3DS>/c?s=<state>&id=<client id>&code=<code>
  6. checks state, answers "Sent to your 3DS",
     POST /api/token (code + verifier) ─────────────────────────────────────────────► 
-    ◄── refresh token → account.dat (encrypted, as above)
+    ◄── refresh token → account.dat (encrypted, see below)
 ```
 
 * **Plain HTTP inside the home network.** The only secret-like value that crosses the LAN is the **authorization code**. Spotify accepts it once, only for a few minutes, and only together with the PKCE verifier, which never leaves the 3DS. Someone who captured it could not use it. No refresh or access token ever leaves the 3DS.
 * **The listener** runs only while the sign-in screen is open and stops after a successful sign-in. It answers just two requests: `/` (a redirect to the start link) and `/c?…` (the reply, checked against the state). Anything else gets a 404, and requests are capped at 4 KB.
-* **The start link** holds no secret: the challenge is public by design. Anyone on the same network could open it while the screen is open and log in with *their own* Spotify account, so the 3DS would be signed in to their account. You would see their name on the 3DS. This risk is the same as someone photographing a QR code.
+* **The start link** holds no secret: the challenge is public by design. Anyone on the same network could open it while the screen is open and log in with *their own* Spotify account, so the 3DS would be signed in to their account. You would see their name on the 3DS.
 * **The `state` value** ties the reply to the sign-in started on that 3DS. A reply from another session is rejected.
 * **Why a tap.** The page sends only when **Send to my 3DS** is tapped. Browsers drop an automatic navigation right after load from history, which would break retrying with Back.
 * **What the page stores.** The page is static (HTML/CSS/JS on GitHub Pages). It makes no network requests of its own, loads nothing from third parties, sends no `Referer` and uses a strict Content-Security-Policy.
@@ -80,25 +49,10 @@ Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same A
   * It keeps the in-progress sign-in in the tab's `sessionStorage`, cleared by **I'm signed in**.
   * It keeps the Client ID in `localStorage`, for convenience. The Client ID is public.
 * **Redirect URI.** The page's address must be listed as a Redirect URI in the Spotify app. Spotify only allows HTTPS for non-loopback redirect URIs, which is why a hosted page is needed. The 3DS itself cannot be the redirect target.
-* **Requirements.** The phone must be able to reach the 3DS: same Wi-Fi, and no "client isolation" (common on guest networks). Otherwise use the PC method.
+* **Requirements.** The phone must be able to reach the 3DS: same Wi-Fi, and no "client isolation" (common on guest networks).
 
-## The PC QR code
-
-The QR code contains **no Spotify token**. It holds:
-
-* the PC's LAN IPv4 address and port (47830–47849),
-* a random session id (128 bits),
-* a random one-time AES-256 key (256 bits).
-
-The login itself is fetched over the local network and is encrypted with AES-256-GCM. The associated data `S3DS-handoff-v1|<sid>` binds it to the session. The setup tool:
-
-* serves the encrypted body **once**, then closes the listener;
-* expires it after **10 minutes** even if unused;
-* only answers on the address shown in its window.
-
-A photo of the QR code taken after it has been used or has expired is worthless. While the code is still live, someone on the same network who photographs it could fetch the login first. The 3DS would then report "expired or already used", which you would notice. If that happens, revoke access (below) and repeat the setup. The handoff is plain HTTP inside your LAN; confidentiality and integrity come from the AES-GCM layer, not from the transport.
-
-The 3DS only accepts QR codes whose host part is a numeric IPv4 address. A malicious QR code cannot point it at an arbitrary internet host.
+### Scopes requested
+`user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played user-library-read user-library-modify playlist-read-private playlist-read-collaborative user-follow-read`
 
 ## Storage on the 3DS
 
@@ -120,7 +74,7 @@ Refresh tokens are rotated: when Spotify returns a new refresh token, `account.d
 
 ## What the release contains
 
-The release contains **no credentials**. `config.example.json` holds placeholders only. Tokens are always created on the user's own devices.
+The release contains **no credentials**. Tokens are always created on the user's own devices.
 
 A build may contain a **built-in Client ID** (`SPOTIFY_CLIENT_ID`). A Client ID is public by design (it is sent in every login URL), and PKCE needs no secret, so this is safe. However, Spotify's Development Mode limits one Client ID to 5 accounts, each added by the app owner, so a built-in ID is only suitable for a small group.
 

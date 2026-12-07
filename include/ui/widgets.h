@@ -80,9 +80,6 @@ void progressBar(float x, float y, float w, float h, float frac, uint32_t fill, 
 void equalizer(float x, float y, float h, bool playing, uint32_t c);
 void emptyState(Icon ic, const std::string& title, const std::string& body, float cy = 130);
 void loadingState(const std::string& label, float cy = 130);
-// Draws `text` as a QR code (white quiet zone included) in a size x size square.
-// Returns false if the text is too long to encode.
-bool qrCode(const std::string& text, float x, float y, float size);
 
 // ---- composite views ------------------------------------------------------------------------------
 // Mini player bar at the bottom of the touch screen. Returns true when tapped (open player).

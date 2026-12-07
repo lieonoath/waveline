@@ -82,12 +82,12 @@
     sel.addRange(r);
   }
 
-  // ---- step 1: opened from the 3DS QR code -----------------------------------------------
+  // ---- step 1: opened from the 3DS address -----------------------------------------------
   function startFromFragment(params) {
     var c = params.get('c'), s = params.get('s'), id = params.get('id') || '', h = params.get('h') || '';
     if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id)) ||
         (h && !isHost(h))) {
-      fail('This link is incomplete', 'Scan the QR code on your 3DS again with your camera app.');
+      fail('This link is incomplete', 'On your 3DS choose Sign in with phone, then type the address it shows into this browser.');
       return;
     }
     if (!h) {
@@ -159,7 +159,7 @@
     var host = sp.length > 2 ? sp[2] : (session && session.h) || '';
     if (!isB64url(s3ds, 16, 64) || !isClientId(cid || '') || (host && !isHost(host)) || sp.length > 3) {
       clearSession();
-      fail('This sign-in expired', 'Start again from your 3DS: choose New QR code and scan it with this phone.');
+      fail('This sign-in expired', 'Start again from your 3DS: press New code (Y), then type the address it shows into this browser.');
       return;
     }
     // When this tab started the sign-in, it must be the same one. (A different tab or
@@ -190,11 +190,11 @@
   }
 
   // ---- step 3: hand the code to the 3DS ------------------------------------------------------
-  // Preferred: open the 3DS's own address (it listens on the home network while it shows its
-  // QR code). A top-level navigation, not a fetch, so it works from this HTTPS page. The code
+  // Open the 3DS's own address (it listens on the home network while the sign-in screen
+  // is open). A top-level navigation, not a fetch, so it works from this HTTPS page. The code
   // is single-use and useless without the PKCE verifier that never leaves the 3DS.
   // Started by a tap (not automatically): browsers treat an automatic navigation right after
-  // load as a redirect and drop this page from history, so Back couldn't return to the QR codes.
+  // load as a redirect and drop this page from history, so Back couldn't return here.
   function sendToConsole(session) {
     session.sent = true;
     saveSession(session);

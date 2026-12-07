@@ -207,7 +207,7 @@ private:
             section("ACTIONS");
             row(Icon::Refresh, "Re-authenticate", nullptr, [] {
                 App::get().openOverlay(makeConfirm("Sign in again?",
-                    "You'll scan a new QR code or import a new config from the setup app on your PC.", "Continue",
+                    "You'll sign in again with your phone over Wi-Fi.", "Continue",
                     [] { App::get().openSignIn(); }));
             });
             row(Icon::Logout, "Disconnect Spotify", nullptr, [] {
@@ -308,7 +308,6 @@ private:
             section("CREDITS");
             row(Icon::Note, "libctru, citro2d \xC2\xB7 devkitPro", nullptr, nullptr, false);
             row(Icon::Note, "curl, mbedTLS, json-c, libjpeg-turbo", nullptr, nullptr, false);
-            row(Icon::Qr, "quirc QR decoder (ISC)", nullptr, nullptr, false);
             row(Icon::Info, "Inspired by avncharlie/spotify3ds", nullptr, nullptr, false);
             section("NOTICE");
             row(Icon::Info, "Not affiliated with Spotify AB", nullptr, nullptr, false);

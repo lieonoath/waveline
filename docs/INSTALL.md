@@ -5,15 +5,13 @@ This guide takes you from nothing to controlling Spotify from your 3DS. It takes
 > **Important**
 > * Waveline is a **remote control** (Spotify Connect). Music plays on your phone, PC, speaker or TV. The 3DS shows what's playing, lyrics and your library, and sends the commands.
 > * Spotify only allows playback control for **Spotify Premium** accounts.
-> * You never type your Spotify password on the 3DS. You log in once in your phone's or PC's browser.
+> * You never type your Spotify password on the 3DS. You log in once in your phone's browser.
 
 ## What you need
 
 * A Nintendo 3DS / 2DS / New 3DS / New 2DS XL with **custom firmware** (Luma3DS) and the Homebrew Launcher. If you don't have that yet, follow <https://3ds.hacks.guide>.
 * For the CIA version: **FBI** installed on the 3DS.
-* For signing in, **either**:
-  * a phone with a camera and a web browser (no app to install), **or**
-  * a Windows 10 or 11 PC (for the setup tool), on the same Wi-Fi as the 3DS for its QR code method.
+* A phone (or tablet) with a web browser, on the same Wi-Fi as the 3DS. No app to install.
 * A Spotify **Premium** account.
 * Something to play music on: the Spotify app open on a phone, PC, smart speaker, console or TV.
 
@@ -23,8 +21,6 @@ Files in the release:
 |---|---|
 | `Waveline.3dsx` | Homebrew Launcher version |
 | `Waveline.cia` | Installable version with a HOME Menu icon (via FBI) |
-| `Waveline-Setup.exe` | Windows tool that connects your Spotify account |
-| `SD_CARD/` | A copy of the files, laid out the way they go on the SD card |
 
 ---
 
@@ -51,11 +47,8 @@ Spotify requires every remote-control app to have a "Client ID". You make your o
 2. Click **Create app**.
    * **App name:** `Waveline` (anything works)
    * **App description:** `3DS remote` (anything works)
-   * **Redirect URIs** (type exactly, click **Add** after each):
-     * for signing in with a **phone**: the sign-in page's address. It appears on the page itself with a **Copy** button (see Step 3).
-     * for the **PC setup tool**: `http://127.0.0.1:8888/callback`
-
-     You can add both.
+   * **Redirect URI** (type exactly, then click **Add**): `https://waveline3ds.github.io/`
+     (the sign-in page also shows it with a **Copy** button, see Step 3).
    * **Which API/SDKs are you planning to use?** Tick **Web API**.
    * Accept the terms and click **Save**.
 3. Open the app's **Settings** and copy the **Client ID** (32 letters and numbers).
@@ -66,9 +59,9 @@ Spotify requires every remote-control app to have a "Client ID". You make your o
 >
 > **Using a build with a built-in Client ID** (e.g. one shared among friends)? Skip this step: the person who made the build adds you under User Management instead.
 
-## Step 3 (easiest): Sign in with your phone
+## Step 3: Sign in with your phone
 
-No PC needed. If your Waveline has no **Sign in with phone** button, this build doesn't include it; use the PC method below.
+No PC needed.
 
 1. Start Waveline and choose **Sign in with phone (A)**. The 3DS shows an address such as `192.168.1.23`.
 2. On your phone, connected to the **same Wi-Fi**, type that address into the browser (Safari, Chrome, …).
@@ -76,42 +69,11 @@ No PC needed. If your Waveline has no **Sign in with phone** button, this build 
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
 4. Log in on Spotify's website and tap **Agree**.
 5. Tap **Send to my 3DS** on your phone.
-6. The 3DS signs in and opens the Home screen. Done: skip to [Step 5](#step-5-play).
+6. The 3DS signs in and opens the Home screen. Done.
 
 The phone's code works **once**, expires within minutes, and is useless without a secret that never leaves your 3DS. Your password and Spotify tokens are never shown on either screen.
 
----
-
-The PC method follows. Use it if you prefer a PC, if phone sign-in can't reach your 3DS on your Wi-Fi, or if you want the SD card option.
-
-## Step 3 (PC): Connect your account with Waveline Setup
-
-1. Run `Waveline-Setup.exe` on your PC. Windows SmartScreen may warn that the app is unrecognised (it is not code-signed). Click *More info → Run anyway* if you trust this download. Check it against `SHA256SUMS.txt` if you want to be sure.
-2. Paste your **Client ID** into the box and click **CONNECT SPOTIFY**.
-3. Your browser opens Spotify's login page. Log in there (on Spotify's own website) and click **Agree**.
-4. The browser shows "Spotify connected!" and the setup window shows **Connected as <your name>** and a QR code.
-
-If you see an error here, see [Troubleshooting](#troubleshooting).
-
-## Step 4 (PC): Send the login to the 3DS
-
-### Method A: QR code (same Wi-Fi)
-1. Start Waveline on the 3DS. The first screen is **Sign in**.
-2. Press **A: Scan QR code** and point the outer camera at the QR code on your PC screen.
-3. When Windows Firewall asks about *Waveline Setup*, allow it on **Private networks**.
-4. The 3DS downloads the login (encrypted), checks it with Spotify and opens the Home screen. The setup window shows a green tick.
-
-The QR code works **once** and expires after **10 minutes**. Click **New QR code** to make another one. If your PC has several network adapters (VPN, virtual machines), click **Change network** until the address shown matches your home Wi-Fi.
-
-### Method B: SD card (no network needed)
-1. In the setup window click **Save to SD card…** and choose your 3DS SD card. The tool writes `SD:/3ds/Waveline/config.json`.
-   (Or click **Save config file…** and copy the file to that folder yourself.)
-2. Put the SD card in the 3DS and start Waveline. It imports the file automatically (or press **Y: Import from SD card** on the Sign in screen).
-3. The 3DS stores the login **encrypted for that console** (`account.dat`) and **deletes `config.json`**.
-
-> Treat `config.json` like a password until the 3DS has imported it: anyone who has it can control your Spotify playback.
-
-## Step 5: Play!
+## Step 4: Play!
 
 1. Open Spotify on your phone/PC/speaker and play anything for a second. This makes the device "active".
 2. On the 3DS you'll see it under **Now Playing**. You can also pick a device from **Devices** (quick menu or player screen).
@@ -153,18 +115,14 @@ The touch screen works everywhere: tap to open, drag to scroll, **hold** an item
 
 | Problem | What to do |
 |---|---|
-| Browser says **INVALID_CLIENT: Invalid redirect URI** | In the Spotify dashboard the Redirect URI must be exactly `http://127.0.0.1:8888/callback`. Click Save after adding it. |
-| Setup says **port 8888 on this PC is busy** | Another program uses that port. Close it (or restart the PC) and try again. |
-| **403 / "user not registered"** during setup | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
-| 3DS: **"Couldn't reach your PC"** | Same Wi-Fi? Allow the setup tool in Windows Firewall (Private). Try **Change network**. Some routers isolate devices ("AP/client isolation"); use the SD card method. |
-| Phone sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); then use the PC method. |
+| **403 / "user not registered"** during sign-in | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
+| Phone sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); turn that off in the router settings, or use a network without it. |
 | Phone sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi, press **Y** to try again. The message includes the reason; mention it when reporting a problem. |
 | Phone sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
 | Phone sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS press **Y (New code)**, open its address again and log in. |
-| 3DS: **"QR code has expired or was already used"** | Click **New QR code** in the setup tool. |
 | 3DS: **"No active device"** | Open Spotify on a phone/PC and play something briefly, or choose a device in **Devices**. |
 | **"Spotify Premium required"** | Spotify only allows playback control for Premium accounts. Browsing still works. |
-| **"Access revoked"** / asked to sign in again | The login was removed or expired. Run the setup tool again and use **Settings → Spotify account → Re-authenticate**. |
+| **"Access revoked"** / asked to sign in again | The login was removed or expired. Use **Settings → Spotify account → Re-authenticate** and sign in with your phone again. |
 | **"Too many requests"** | Spotify is rate-limiting this Client ID. Waveline waits automatically. |
 | A playlist says it can't be opened | Since 2026 Spotify only lets Development Mode apps read the contents of playlists you **own or collaborate on**. You can still play it. |
 | No lyrics | LRCLIB doesn't have that song yet. Instrumental tracks are labelled as such. |

@@ -1,9 +1,10 @@
-# Builds Waveline on every push. A release (the .cia, .3dsx, Waveline-Setup.exe,
-# a zip with docs, and checksums) is
+# Builds Waveline on every push. A release (Waveline.cia and Waveline.3dsx) is
 # published when either
 #   * the VERSION file on main names a version that has no v<version> tag yet
 #     (the workflow creates the tag), or
 #   * a v* tag is pushed.
+# A push to main whose commit message contains [rerelease] first deletes the
+# existing release and tag for VERSION, so that version is published again.
 name: Build & release
 
 on:
@@ -17,7 +18,23 @@ permissions:
   contents: write
 
 jobs:
+  replace-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[rerelease]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete the existing release and tag for VERSION
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          v="v$(tr -d ' \r\n' < VERSION)"
+          gh release delete "$v" -R "$REPO" --cleanup-tag --yes || true
+          gh api -X DELETE "repos/$REPO/git/refs/tags/$v" || true
+
   build:
+    needs: replace-release
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
     outputs:
@@ -29,8 +46,7 @@ jobs:
       - name: Install host tools
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends g++ gcc make git zip ca-certificates \
-            g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64
+          apt-get install -y -qq --no-install-recommends g++ gcc make git ca-certificates
 
       - uses: actions/checkout@v4
         with:
@@ -67,21 +83,16 @@ jobs:
           install -m 755 /tmp/bannertool/output/linux-x86_64/bannertool /usr/local/bin/bannertool
           makerom -version || true
 
-      - name: Build Waveline (.3dsx, .cia, Waveline-Setup.exe)
+      - name: Build Waveline (.3dsx, .cia)
         run: |
           export PATH="$DEVKITPRO/tools/bin:$PATH"
           make release -j"$(nproc)"
           ls -l release
 
       - name: Package
-        shell: bash
-        env:
-          TAG: ${{ steps.rel.outputs.tag || 'dev' }}
         run: |
           mkdir -p dist
-          cp release/Waveline.cia release/Waveline.3dsx release/Waveline-Setup.exe release/SHA256SUMS.txt dist/
-          (cd release && zip -qr9 "../dist/Waveline-${TAG}.zip" .)
-          (cd dist && sha256sum "Waveline-${TAG}.zip" >> SHA256SUMS.txt)
+          cp release/Waveline.cia release/Waveline.3dsx dist/
           ls -l dist
 
       - uses: actions/upload-artifact@v4
@@ -91,23 +102,9 @@ jobs:
 
       - name: Write release notes
         if: steps.rel.outputs.tag != ''
-        shell: bash
         env:
           TAG: ${{ steps.rel.outputs.tag }}
-        run: |
-          rows=""
-          for f in Waveline.cia Waveline.3dsx Waveline-Setup.exe "Waveline-${TAG}.zip"; do
-            sha=$(sha256sum "dist/$f" | cut -d' ' -f1)
-            kb=$(( ($(stat -c %s "dist/$f") + 1023) / 1024 ))
-            rows+="| \`$f\` | ${kb} KB | \`$sha\` |"$'\n'
-          done
-          export ROWS="$rows"
-          python3 - <<'PY'
-          import os
-          s = open('.github/release-notes.md').read()
-          s = s.replace('@VERSION@', os.environ['TAG']).replace('@FILES@', os.environ['ROWS'].rstrip())
-          open('release-notes.md', 'w').write(s)
-          PY
+        run: sed "s/@VERSION@/$TAG/g" .github/release-notes.md > release-notes.md
 
       - name: Publish release
         if: steps.rel.outputs.tag != ''

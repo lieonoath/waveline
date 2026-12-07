@@ -1,10 +1,9 @@
 // Waveline - Spotify account / OAuth token management
 //
-// The 3DS never sees a password or client secret. The Windows setup utility
-// performs Authorization Code + PKCE in the user's browser and hands the 3DS a
-// client ID and refresh token, either through an encrypted one-time LAN
-// handoff (QR code) or an SD card file. The 3DS re-encrypts them with a key
-// bound to this console (account.dat) and deletes the plaintext import file.
+// The 3DS never sees a password or client secret. Sign-in is Authorization
+// Code + PKCE through the user's phone browser (spotify/phonelogin.h); the
+// resulting client ID and refresh token are stored encrypted with a key bound
+// to this console (account.dat).
 #pragma once
 
 #include <cstdint>
@@ -37,8 +36,7 @@ class Auth {
 public:
     static Auth& get();
 
-    // Load account.dat; if a plaintext config.json import exists, migrate it.
-    // Returns a short status for the UI (empty = nothing notable).
+    // Load account.dat. Returns a short status for the UI (empty = nothing notable).
     std::string loadOnStartup();
 
     AuthState state();
@@ -49,21 +47,11 @@ public:
     // Thread-safe; refreshes when the cached token is within 60 s of expiry.
     TokenError accessToken(std::string& out, bool forceRefresh = false);
 
-    // Import from the setup utility's JSON ({"client_id","refresh_token",...}).
+    // Store new credentials from JSON ({"client_id","refresh_token",...}).
     bool importJson(const std::string& json, std::string& err);
-    // Look for SD:/3ds/Waveline/config.json and import it.
-    bool importFromSd(std::string& err);
-    // Fetch credentials from the PC through the QR-code handoff.
-    bool importFromHandoff(const std::string& qrText, std::string& err);
 
     void signOut();       // wipe stored credentials
     void setDisplayName(const std::string& name);
-
-    // Exposed for host tests.
-    static bool parseHandoffQr(const std::string& qr, std::string& url, std::string& sid,
-                               uint8_t key[32]);
-    static bool decryptHandoff(const std::string& body, const std::string& sid,
-                               const uint8_t key[32], std::string& plain);
 
 private:
     Auth() = default;

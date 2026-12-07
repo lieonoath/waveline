@@ -4,7 +4,7 @@
 #   make            -> Waveline.3dsx   (Homebrew Launcher)
 #   make cia        -> Waveline.cia    (install with FBI, appears on HOME Menu)
 #   make all        -> both
-#   make release    -> both + Windows setup utility, organised under release/
+#   make release    -> both, organised under release/
 #   make clean      -> remove build products
 #   make check-deps -> verify the toolchain and libraries
 #
@@ -29,12 +29,11 @@ APP_UNIQUE_ID     := 0xF53D1
 TARGET   := Waveline
 BUILD    := build
 SOURCES  := source source/core source/networking source/spotify source/lyrics \
-            source/artwork source/ui source/input source/auth source/third_party/quirc \
-            source/third_party/qrcodegen
-INCLUDES := include source/third_party/quirc source/third_party/qrcodegen
+            source/artwork source/ui source/input source/auth
+INCLUDES := include
 ROMFS    := romfs
 
-# Phone sign-in (optional). SETUP_PAGE_URL is the HTTPS address where web/ is
+# Phone sign-in (required to sign in). SETUP_PAGE_URL is the HTTPS address where web/ is
 # hosted, e.g. https://waveline3ds.github.io/ ; it must also be added as
 # a Redirect URI in the Spotify app. SPOTIFY_CLIENT_ID optionally bakes in a
 # default Client ID (public, not a secret) so users never have to enter one.
@@ -64,7 +63,7 @@ BANNERTOOL ?= bannertool
 
 #---------------------------------------------------------------------------------
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-DEFINES  := -D__3DS__ -DQUIRC_FLOAT_TYPE=float -DQUIRC_MAX_REGIONS=65534 -DAPP_VERSION=\"$(APP_VERSION)\"
+DEFINES  := -D__3DS__ -DAPP_VERSION=\"$(APP_VERSION)\"
 INCFLAGS := -I$(CURDIR)/$(BUILD)/gen $(foreach d,$(INCLUDES),-I$(CURDIR)/$(d)) -I$(PORTLIBS)/include -I$(CTRULIB)/include
 CFLAGS   := -g -Wall -O2 -mword-relocations -ffunction-sections -fdata-sections $(ARCH) $(DEFINES) $(INCFLAGS)
 CXXFLAGS := $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions -Wno-psabi
@@ -87,7 +86,7 @@ SMDH        := $(BUILD)/$(TARGET).smdh
 ICN         := $(BUILD)/icon.icn
 BNR         := $(BUILD)/banner.bnr
 
-.PHONY: 3dsx cia all release clean check-deps check-cia-deps setup-exe check-config FORCE
+.PHONY: 3dsx cia all release clean check-deps check-cia-deps check-config FORCE
 
 BUILDCONFIG := $(BUILD)/gen/buildconfig.h
 
@@ -104,7 +103,7 @@ $(BUILDCONFIG): FORCE
 
 check-config: $(BUILDCONFIG)
 	@if [ -z '$(SETUP_PAGE_URL)' ]; then \
-	   echo "note: phone sign-in is DISABLED in this build (SETUP_PAGE_URL not set). PC QR and SD import still work."; \
+	   echo "note: sign-in is DISABLED in this build (SETUP_PAGE_URL not set)."; \
 	 else echo "Phone sign-in page: $(SETUP_PAGE_URL)"; fi
 	@if [ -n '$(SPOTIFY_CLIENT_ID)' ]; then echo "Built-in Client ID: set (users can still use their own)"; fi
 
@@ -185,27 +184,15 @@ check-cia-deps:
 	  echo "  (or in $(DEVKITPRO)/tools/bin)"; exit 1; }
 
 #---------------------------------------------------------------------------------
-SETUP_EXE := windows-setup/build/Waveline-Setup.exe
-
-setup-exe:
-	@$(MAKE) --no-print-directory -C windows-setup SPOTIFY_CLIENT_ID='$(SPOTIFY_CLIENT_ID)'
-
-release: all setup-exe
+release: all
+	@if [ -z '$(SETUP_PAGE_URL)' ]; then echo "error: a release needs SETUP_PAGE_URL (no other way to sign in)"; exit 1; fi
 	@rm -rf release
-	@mkdir -p release/SD_CARD/3ds/Waveline release/SD_CARD/cias
+	@mkdir -p release
 	@cp $(OUTPUT_3DSX) $(OUTPUT_CIA) release/
-	@cp $(SETUP_EXE) release/Waveline-Setup.exe
-	@cp $(OUTPUT_3DSX) release/SD_CARD/3ds/Waveline/
-	@cp $(OUTPUT_CIA) release/SD_CARD/cias/
-	@cp resources/config.example.json release/SD_CARD/3ds/Waveline/config.example.json
-	@cp docs/RELEASE_README.md release/README.md
-	@cp docs/INSTALL.md docs/AUTHENTICATION.md LICENSE THIRD_PARTY_NOTICES.md release/
-	@cd release && sha256sum Waveline.3dsx Waveline.cia Waveline-Setup.exe > SHA256SUMS.txt
 	@echo "Release ready in release/:" && find release -type f | sort
 
 clean:
 	@echo "  CLEAN"
 	@rm -rf $(BUILD) build-host $(OUTPUT_3DSX) $(OUTPUT_CIA)
-	@$(MAKE) --no-print-directory -C windows-setup clean 2>/dev/null || true
 
 -include $(DEPS)

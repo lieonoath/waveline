@@ -7,7 +7,6 @@
 #include "core/util.h"
 
 #include <3ds.h>
-#include "qrcodegen.h"
 #include <cmath>
 #include <ctime>
 
@@ -355,44 +354,6 @@ void emptyState(Icon ic, const std::string& title, const std::string& body, floa
     const auto& lines = wrap(body, textScale(S), 280, 3);
     for (size_t i = 0; i < lines.size(); i++)
         text(lines[i], BOT_W / 2, cy + 16 + i * lineHeight(S), S, t.textDim, Center);
-}
-
-bool qrCode(const std::string& text, float x, float y, float size)
-{
-    // Encoding is cached: the matrix only changes when the text does.
-    static std::string cachedText;
-    static std::vector<uint8_t> modules;
-    static int n = 0;
-    if (text != cachedText) {
-        static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
-        cachedText = text;
-        n = 0;
-        modules.clear();
-        if (qrcodegen_encodeText(text.c_str(), tmp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN,
-                                 qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true)) {
-            n = qrcodegen_getSize(qr);
-            modules.resize(n * n);
-            for (int yy = 0; yy < n; yy++)
-                for (int xx = 0; xx < n; xx++) modules[yy * n + xx] = qrcodegen_getModule(qr, xx, yy) ? 1 : 0;
-        }
-    }
-    rect(x, y, size, size, rgba(255, 255, 255));
-    if (n == 0) return false;
-    // Whole pixels per module keep the code crisp on the 3DS screen.
-    int cell = (int)(size / (n + 4));
-    if (cell < 1) cell = 1;
-    float off = (size - cell * n) / 2;
-    uint32_t black = rgba(0, 0, 0);
-    for (int yy = 0; yy < n; yy++) {
-        int xx = 0;
-        while (xx < n) {   // merge horizontal runs into one rectangle
-            if (!modules[yy * n + xx]) { xx++; continue; }
-            int start = xx;
-            while (xx < n && modules[yy * n + xx]) xx++;
-            rect(floorf(x + off) + start * cell, floorf(y + off) + yy * cell, (xx - start) * cell, cell, black);
-        }
-    }
-    return true;
 }
 
 void loadingState(const std::string& label, float cy)

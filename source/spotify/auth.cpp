@@ -19,7 +19,6 @@ namespace {
 const char kTokenUrl[] = "https://accounts.spotify.com/api/token";
 const char kAccountMagic[4] = {'S', '3', 'D', 'A'};
 const uint8_t kAccountVersion = 1;
-const char kHandoffAad[] = "S3DS-handoff-v1|";
 
 bool validToken(const std::string& s, size_t maxLen)
 {
@@ -51,11 +50,9 @@ Auth& Auth::get()
 std::string Auth::loadOnStartup()
 {
     std::string msg;
-    if (util::fileExists(paths::importConfig())) {
-        std::string err;
-        if (importFromSd(err)) msg = "Spotify account imported from SD card.";
-        else msg = "Couldn't import config.json: " + err;
-    }
+    // Older versions could import a plaintext config.json made by a PC tool.
+    // It is no longer read; delete any leftover copy so no token sits on the SD card.
+    if (util::fileExists(paths::importConfig())) util::removeFile(paths::importConfig());
     std::lock_guard<std::mutex> lk(mtx_);
     if (state_ == AuthState::SignedOut) loadLocked();
     return msg;
@@ -153,7 +150,7 @@ bool Auth::importJson(const std::string& json, std::string& err)
     c.displayName = util::jstr(j.get(), "display_name");
     if (!validToken(c.clientId, 64)) { err = "Missing or invalid client_id."; return false; }
     if (!validToken(c.refreshToken, 1024) || c.refreshToken == "REPLACE_ME") {
-        err = "Missing refresh_token. Run Waveline Setup on your PC first.";
+        err = "Missing refresh_token.";
         return false;
     }
     std::lock_guard<std::mutex> lk(mtx_);
@@ -164,88 +161,6 @@ bool Auth::importJson(const std::string& json, std::string& err)
     if (!saveLocked()) { err = "Couldn't write account.dat to the SD card."; return false; }
     imported_ = true;
     return true;
-}
-
-bool Auth::importFromSd(std::string& err)
-{
-    std::string raw;
-    if (!util::readFile(paths::importConfig(), raw, 64 * 1024)) {
-        err = "No config.json found in SD:/3ds/Waveline/";
-        return false;
-    }
-    bool ok = importJson(raw, err);
-    std::fill(raw.begin(), raw.end(), '\0');
-    // The plaintext file has served its purpose: the token now lives only in
-    // the console-bound account.dat.
-    if (ok) util::removeFile(paths::importConfig());
-    return ok;
-}
-
-bool Auth::parseHandoffQr(const std::string& qr, std::string& url, std::string& sid, uint8_t key[32])
-{
-    // S3DS1;<ipv4>:<port>;<session-id>;<base64url key>
-    auto parts = util::split(util::trim(qr), ';');
-    if (parts.size() != 4 || parts[0] != "S3DS1") return false;
-    const std::string& hostPort = parts[1];
-    auto colon = hostPort.find(':');
-    if (colon == std::string::npos || colon == 0) return false;
-    for (char c : hostPort)
-        if (!((c >= '0' && c <= '9') || c == '.' || c == ':')) return false;
-    sid = parts[2];
-    if (sid.size() < 16 || sid.size() > 64) return false;
-    for (char c : sid)
-        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
-            return false;
-    std::vector<uint8_t> k;
-    if (!util::base64Decode(parts[3], k) || k.size() != 32) return false;
-    memcpy(key, k.data(), 32);
-    url = "http://" + hostPort + "/handoff/" + sid;
-    return true;
-}
-
-bool Auth::decryptHandoff(const std::string& body, const std::string& sid, const uint8_t key[32],
-                          std::string& plain)
-{
-    util::Json j(util::jparse(body));
-    if (!j || util::jint(j.get(), "v") != 1) return false;
-    std::vector<uint8_t> nonce, data;
-    if (!util::base64Decode(util::jstr(j.get(), "nonce"), nonce) || nonce.size() != 12) return false;
-    if (!util::base64Decode(util::jstr(j.get(), "data"), data) || data.size() < 17) return false;
-    return crypto::gcmDecrypt(key, nonce.data(), std::string(kHandoffAad) + sid, data.data(),
-                              data.size(), plain);
-}
-
-bool Auth::importFromHandoff(const std::string& qrText, std::string& err)
-{
-    std::string url, sid;
-    uint8_t key[32];
-    if (!parseHandoffQr(qrText, url, sid, key)) {
-        err = "That QR code isn't a Waveline Setup code.";
-        return false;
-    }
-    net::HttpRequest req;
-    req.url = url;
-    req.timeoutMs = 10000;
-    req.maxBytes = 16 * 1024;
-    net::HttpResponse resp = net::threadClient().perform(req);
-    if (resp.error != net::NetError::None) {
-        err = "Couldn't reach your PC. Make sure both are on the same Wi-Fi and the "
-              "setup app is still open (allow it through Windows Firewall).";
-        memset(key, 0, sizeof key);
-        return false;
-    }
-    if (resp.status == 410 || resp.status == 404) {
-        err = "This QR code has expired or was already used. Generate a new one on your PC.";
-        memset(key, 0, sizeof key);
-        return false;
-    }
-    std::string plain;
-    bool ok = resp.status == 200 && decryptHandoff(resp.body, sid, key, plain);
-    memset(key, 0, sizeof key);
-    if (!ok) { err = "The setup data couldn't be decrypted."; return false; }
-    ok = importJson(plain, err);
-    std::fill(plain.begin(), plain.end(), '\0');
-    return ok;
 }
 
 void Auth::signOut()

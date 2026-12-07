@@ -50,7 +50,7 @@ void ensureDirs()
     // search history across (caches are simply rebuilt). The old folder is left
     // in place because it may contain the running .3dsx.
     const std::string oldDir = "sdmc:/3ds/Spotify3DS";
-    for (const char* name : {"account.dat", "settings.json", "history.json", "config.json"}) {
+    for (const char* name : {"account.dat", "settings.json", "history.json"}) {
         std::string from = oldDir + "/" + name, to = dataDir() + "/" + name;
         if (util::fileExists(from) && !util::fileExists(to)) rename(from.c_str(), to.c_str());
     }

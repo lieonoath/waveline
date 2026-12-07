@@ -5,7 +5,7 @@
 namespace paths {
 
 const std::string& dataDir();       // sdmc:/3ds/Waveline
-std::string importConfig();         // config.json written by the Windows setup utility
+std::string importConfig();         // legacy plaintext import file, deleted on startup
 std::string account();              // console-bound encrypted credentials
 std::string settings();             // settings.json
 std::string searchHistory();        // history.json
