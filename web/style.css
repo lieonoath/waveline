@@ -39,12 +39,11 @@ button.primary {
   background: linear-gradient(90deg, var(--coral), var(--violet));
 }
 button.primary:active { filter: brightness(.9); }
+button.big { font-size: 20px; padding: 20px; margin: 14px 0 12px; box-shadow: 0 10px 30px rgba(132,94,247,.35); }
 button.secondary { background: var(--card2); padding: 12px 18px; }
 button.small { padding: 6px 14px; font-size: 14px; }
 .steps { margin: 0; padding-left: 22px; }
 .steps li { margin: 0 0 10px; }
-.tips { text-align: left; color: var(--dim); font-size: 14px; margin: 16px auto; max-width: 360px; padding-left: 20px; }
-canvas { display: block; margin: 8px auto 4px; border-radius: 10px; image-rendering: pixelated; }
 details summary { font-weight: 700; cursor: pointer; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
 details summary::before {
@@ -63,6 +62,3 @@ a { color: var(--coral); }
 footer { color: var(--faint); font-size: 12.5px; padding: 6px 6px 0; }
 footer p { margin: 0 0 8px; }
 [hidden] { display: none !important; }
-.dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 2px; }
-.dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.18); transition: background .15s; }
-.dots span.on { background: linear-gradient(135deg, #ff5f6d, #845ef7); }

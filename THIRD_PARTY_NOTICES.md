@@ -5,7 +5,7 @@ Waveline is MIT-licensed (see `LICENSE`). It is built with, or includes, the fol
 | Component | Used in | License | Notes |
 |---|---|---|---|
 | [quirc](https://github.com/dlbeer/quirc) by Daniel Beer | 3DS app (QR decoding), `source/third_party/quirc` | ISC | Included as source; license header kept in each file |
-| [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki | Setup tool (`windows-setup/third_party`, C++), 3DS app (`source/third_party/qrcodegen`, C), phone sign-in page (`web/qrcodegen.js`, compiled from TypeScript) | MIT | Included as source |
+| [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki | Setup tool (`windows-setup/third_party`, C++), 3DS app (`source/third_party/qrcodegen`, C) | MIT | Included as source |
 | RSF template from [Steveice10/buildtools](https://github.com/Steveice10/buildtools) | `resources/app.rsf` | MIT | Adapted (added `ps:ps` service, Title ID, product code) |
 | [libctru](https://github.com/devkitPro/libctru), [citro2d](https://github.com/devkitPro/citro2d), [citro3d](https://github.com/devkitPro/citro3d) | 3DS app (statically linked) | zlib | devkitPro |
 | [curl / libcurl](https://curl.se/) | 3DS app (statically linked) | curl (MIT-style) | via devkitPro portlibs |

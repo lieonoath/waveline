@@ -44,41 +44,43 @@ This document explains how Waveline logs in, what is stored where, and how to re
 
 ## Phone sign-in (no PC)
 
-Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same Authorization Code + PKCE flow, but the browser part runs on the user's phone and the token exchange runs on the 3DS:
+Builds made with `SETUP_PAGE_URL` offer **Sign in with phone**. It is the same Authorization Code + PKCE flow, but the browser part runs on the user's phone, the token exchange runs on the 3DS, and the two talk over the home Wi-Fi. No QR codes are involved.
 
 ```
  3DS                                          phone (static page)                 Spotify
  ───                                          ───────────────────                 ───────
  1. verifier = 48 random bytes (kept on 3DS)
-    challenge = BASE64URL(SHA256(verifier))
-    state = 16 random bytes
-    QR: <page>#v=1&c=<challenge>&s=<state>[&id=<client id>]
-                     ─── camera ───►  2. page reads the #fragment (never sent to the
-                                         web server), asks for the Client ID if needed
-                                      3. ─────────────────────────────────────────► /authorize
-                                         (client_id, challenge, S256, state, redirect_uri = page)
-                                      4. ◄── redirect to <page>?code=…&state=…
-                                         page checks state, removes ?code from history
-                                      5. "Send to my 3DS" → http://<3DS>/c?s=…&code=…
-                                         (fallback: reply = S3DSP1;<state>;<client id>;<code>
-                                         shown as ~10 small cycling QR codes)
-                                         S3D2<i><n><tag><part of reply>
- 6. ◄─── 3DS camera ───
-    collects every part (any order), joins them,
-    checks state, then POST /api/token ───────────────────────────────────────────► code + verifier
+    challenge = BASE64URL(SHA256(verifier)), state = 16 random bytes
+    listens on TCP 80 (or 47850-47859), shows its address, e.g. 192.168.1.23
+    start link = <page>#v=1&c=<challenge>&s=<state>[&id=<client id>]&h=<address>
+                 ◄── user types the address ──  2. GET http://<3DS>/
+    302 → start link ─────────────────────────►    page reads the #fragment (never
+                                                   sent to the web server), asks for
+                                                   the Client ID if needed
+                                                3. ──────────────────────────────────► /authorize
+                                                   (client_id, challenge, S256,
+                                                    state = <state>.<client id>.<address>,
+                                                    redirect_uri = page)
+                                                4. ◄── redirect to <page>?code=…&state=…
+                                                   page removes ?code from history
+                                                5. user taps "Send to my 3DS":
+    ◄──── GET http://<3DS>/c?s=<state>&id=<client id>&code=<code>
+ 6. checks state, answers "Sent to your 3DS",
+    POST /api/token (code + verifier) ─────────────────────────────────────────────► 
     ◄── refresh token → account.dat (encrypted, as above)
 ```
 
-* **Typing the address instead of scanning.** While listening, the 3DS also answers `http://<3DS address>/` (port 80 when available) with a redirect to the same start link that its QR code holds. The phone can therefore start without any QR code. Anyone on the same network could fetch that link while the screen is open, which is the same as photographing the QR code; it holds no secret (the PKCE verifier stays on the 3DS).
-* **Sending over Wi-Fi (default).** While the 3DS shows its QR code it listens on the home network (TCP 80, or 47850–47859 if 80 is taken), and the QR code includes its address (`h=`). After the Spotify login the page shows **Send to my 3DS**, which opens `http://<3DS address>/c?s=<state>&id=<client id>&code=<code>`. The 3DS checks the state, answers with a short confirmation page and redeems the code. This is plain HTTP inside the LAN. That is acceptable for this one value for the same reason it can be shown as a QR code: it works once, expires within minutes, and is useless without the PKCE verifier, which never leaves the 3DS. The listener only accepts this one request format, and it stops once the sign-in completes or the screen closes. The page needs a tap to send because browsers drop an automatic navigation from history, which would break going back to the QR codes.
-* **Why several codes.** Spotify's authorization codes are a few hundred characters long. As one QR code that is about 69×69 modules, too dense for the 3DS's 0.3-megapixel fixed-focus camera. The page splits the reply into 29×29 codes (QR version 3) and loops through them; the 3DS keeps the parts it has already read. `<tag>` is the first 4 characters of the state, so parts from an old sign-in are rejected straight away; the full state is still checked after joining.
-* **What the QR codes contain.** The phone's QR code holds only the **authorization code**. Spotify accepts it once and only for a short time, and only together with the PKCE verifier, which never leaves the 3DS. A photo of either QR code is useless. No refresh or access token ever appears on a screen.
-* **What the page stores.** The page is static (HTML/CSS/JS on GitHub Pages or similar). It makes no network requests of its own, loads nothing from third parties, sends no `Referer` and uses a strict Content-Security-Policy.
+* **Plain HTTP inside the home network.** The only secret-like value that crosses the LAN is the **authorization code**. Spotify accepts it once, only for a few minutes, and only together with the PKCE verifier, which never leaves the 3DS. Someone who captured it could not use it. No refresh or access token ever leaves the 3DS.
+* **The listener** runs only while the sign-in screen is open and stops after a successful sign-in. It answers just two requests: `/` (a redirect to the start link) and `/c?…` (the reply, checked against the state). Anything else gets a 404, and requests are capped at 4 KB.
+* **The start link** holds no secret: the challenge is public by design. Anyone on the same network could open it while the screen is open and log in with *their own* Spotify account, so the 3DS would be signed in to their account. You would see their name on the 3DS. This risk is the same as someone photographing a QR code.
+* **The `state` value** ties the reply to the sign-in started on that 3DS. A reply from another session is rejected.
+* **Why a tap.** The page sends only when **Send to my 3DS** is tapped. Browsers drop an automatic navigation right after load from history, which would break retrying with Back.
+* **What the page stores.** The page is static (HTML/CSS/JS on GitHub Pages). It makes no network requests of its own, loads nothing from third parties, sends no `Referer` and uses a strict Content-Security-Policy.
   * It never sees the verifier or any token.
   * It keeps the in-progress sign-in in the tab's `sessionStorage`, cleared by **I'm signed in**.
   * It keeps the Client ID in `localStorage`, for convenience. The Client ID is public.
-* **The `state` value** ties the phone's reply to the sign-in started on that 3DS. A code from another session is rejected.
-* **Redirect URI.** The page's address must be listed as a Redirect URI in the Spotify app. Spotify only allows HTTPS for non-loopback redirect URIs, which is why a hosted page is needed.
+* **Redirect URI.** The page's address must be listed as a Redirect URI in the Spotify app. Spotify only allows HTTPS for non-loopback redirect URIs, which is why a hosted page is needed. The 3DS itself cannot be the redirect target.
+* **Requirements.** The phone must be able to reach the 3DS: same Wi-Fi, and no "client isolation" (common on guest networks). Otherwise use the PC method.
 
 ## The PC QR code
 

@@ -295,7 +295,7 @@ static bool roundTripQr(const std::string& text, int cell, std::string& out)
 static void testRgb565Decode()
 {
     static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
-    const char* text = "S3D21aWXYZ0123456789abcdefghijklmnopqrstuvwxyzABC";
+    const char* text = "S3DS1;192.168.1.20:47830;AbCdEfGhIjKlMnOpQrStUv;0123456789";
     CHECK(qrcodegen_encodeText(text, tmp, qr, qrcodegen_Ecc_LOW, 1, 40, qrcodegen_Mask_AUTO, true));
     int n = qrcodegen_getSize(qr), cell = 7, W = 640, H = 480;
     int ox = (W - n * cell) / 2, oy = (H - n * cell) / 2;
@@ -393,58 +393,6 @@ static void testLanReceiver()
     CHECK(!lan.start(0, host));
 }
 
-static void testReplyAssembler()
-{
-    using namespace spotify;
-    phone::Session s;
-    CHECK(phone::begin("https://example.github.io/s3ds/", "", s));
-    std::string code(330, 'A');
-    for (size_t i = 0; i < code.size(); i++) code[i] = "AQBx-_9z"[i % 8];
-    std::string reply = "S3DSP1;" + s.state + ";0123456789abcdef0123456789abcdef;" + code;
-    // Split like the page does: n parts of near-equal size.
-    int n = 5;
-    size_t per = (reply.size() + n - 1) / n;
-    std::vector<std::string> qrs;
-    for (int i = 0; i < n; i++)
-        qrs.push_back(std::string("S3D2") + char('0' + i + 1) + char('0' + n) + s.state.substr(0, 4) +
-                      reply.substr(i * per, per));
-    phone::ReplyAssembler as;
-    std::string full, err;
-    CHECK(phone::ReplyAssembler::isPart(qrs[0]) && !phone::ReplyAssembler::isPart(reply));
-    // Out of order with repeats.
-    int order[] = {2, 0, 2, 4, 0, 1};
-    for (int k : order) CHECK(as.add(qrs[k], s, full, err) == phone::ReplyAssembler::Result::Progress);
-    CHECK(as.have() == 4 && as.total() == 5);
-    CHECK(as.add(qrs[3], s, full, err) == phone::ReplyAssembler::Result::Complete);
-    CHECK(full == reply);
-    std::string cid, c2;
-    CHECK(phone::parseReply(full, s, cid, c2, err) && c2 == code);
-    CHECK(as.total() == 0);
-    // Wrong session tag.
-    std::string bad = qrs[0];
-    bad.replace(6, 4, s.state.substr(0, 4) == "zzzz" ? "yyyy" : "zzzz");
-    CHECK(as.add(bad, s, full, err) == phone::ReplyAssembler::Result::Error && !err.empty());
-    // Malformed.
-    CHECK(as.add("S3D295" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
-    CHECK(as.add("S3D215", s, full, err) == phone::ReplyAssembler::Result::Error);
-    CHECK(as.add("S3D21z" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
-    CHECK(as.add("S3D2a5" + s.state.substr(0, 4) + "x", s, full, err) == phone::ReplyAssembler::Result::Error);
-    // Parts above 9 use base-36 digits.
-    std::string big = reply + reply.substr(7) + reply.substr(7);   // just needs to be long
-    phone::ReplyAssembler as2;
-    int bn = 12;
-    size_t bper = (big.size() + bn - 1) / bn;
-    std::string bfull;
-    for (int i = 0; i < bn; i++) {
-        auto d = [](int v) { return char(v < 10 ? '0' + v : 'a' + v - 10); };
-        as2.add(std::string("S3D2") + d(i + 1) + d(bn) + s.state.substr(0, 4) + big.substr(i * bper, bper), s, bfull, err);
-    }
-    CHECK(bfull == big);
-    // Single-part split also works.
-    CHECK(as.add("S3D211" + s.state.substr(0, 4) + reply, s, full, err) ==
-          phone::ReplyAssembler::Result::Complete && full == reply);
-}
-
 static void testPhoneLogin()
 {
     using namespace spotify;
@@ -510,7 +458,7 @@ static int phoneE2E(const std::string& pageUrl, bool live)
     if (lan.start(htonl(INADDR_LOOPBACK), lanHost)) s.lanHost = lanHost;
     lan.setLanding(spotify::phone::startUrl(s));
     std::mutex lanMu;
-    std::string lanResult = "LAN NONE";
+    std::string lanResult = "LAN NONE", lanCid, lanCode;
     std::atomic<bool> lanQuit{false};
     std::thread lanThread([&] {
         while (!lanQuit) {
@@ -522,6 +470,7 @@ static int phoneE2E(const std::string& pageUrl, bool live)
                     std::lock_guard<std::mutex> g(lanMu);
                     lanResult = ok ? "LAN OK cid=" + cid + " codelen=" + std::to_string(code.size())
                                    : "LAN REJECTED err=" + err;
+                    if (ok) { lanCid = cid; lanCode = code; }
                     return ok;
                 },
                 reply);
@@ -533,7 +482,6 @@ static int phoneE2E(const std::string& pageUrl, bool live)
     printf("STATE %s\n", s.state.c_str());
     fflush(stdout);
     std::string line, lastCid, lastCode;
-    spotify::phone::ReplyAssembler parts;
     while (std::getline(std::cin, line)) {
         if (line == "lan") {   // what the LAN receiver got since the last "lan" command
             std::lock_guard<std::mutex> g(lanMu);
@@ -545,6 +493,10 @@ static int phoneE2E(const std::string& pageUrl, bool live)
         if (line == "exchange") {
             // A made-up code must be refused by Spotify with a friendly message.
             std::string err;
+            {
+                std::lock_guard<std::mutex> g(lanMu);
+                if (lastCode.empty()) { lastCid = lanCid; lastCode = lanCode; }
+            }
             bool done = live && !lastCode.empty() && spotify::phone::complete(s, lastCid, lastCode, err);
             printf("EXCHANGE %s err=%s\n", done ? "UNEXPECTED_SUCCESS" : "refused", err.c_str());
             fflush(stdout);
@@ -555,18 +507,6 @@ static int phoneE2E(const std::string& pageUrl, bool live)
         auto px = readPgm(line.substr(7).c_str(), w, h);
         std::string text, cid, code, err;
         if (px.empty() || !decodeGray(px, w, h, text)) { printf("DECODE_FAIL\n"); fflush(stdout); continue; }
-        if (spotify::phone::ReplyAssembler::isPart(text)) {
-            std::string full;
-            auto r = parts.add(text, s, full, err);
-            if (r != spotify::phone::ReplyAssembler::Result::Complete) {
-                printf("PART %s have=%d total=%d err=%s\n",
-                       r == spotify::phone::ReplyAssembler::Result::Progress ? "OK" : "REJECTED", parts.have(),
-                       parts.total(), err.c_str());
-                fflush(stdout);
-                continue;
-            }
-            text = full;
-        }
         bool ok = spotify::phone::parseReply(text, s, cid, code, err);
         if (ok) { lastCid = cid; lastCode = code; }
         printf("REPLY %s cid=%s codelen=%zu err=%s\n", ok ? "OK" : "REJECTED", cid.c_str(), code.size(), err.c_str());
@@ -603,7 +543,6 @@ int main(int argc, char** argv)
     testHandoff();
     testAccountStore();
     testPhoneLogin();
-    testReplyAssembler();
     testLanReceiver();
     testRgb565Decode();
     if (live) {

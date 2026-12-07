@@ -1,15 +1,14 @@
 // Waveline phone sign-in page.
 //
 // Flow (OAuth 2.0 Authorization Code + PKCE, RFC 7636):
-//   1. The 3DS shows a QR code: <this page>#v=1&c=<S256 challenge>&s=<state>[&id=<client id>][&h=<3DS address>]
+//   1. The 3DS shows its address on the home network. Opening it on the phone
+//      redirects here with <this page>#v=1&c=<S256 challenge>&s=<state>[&id=<client id>]&h=<3DS address>.
 //      The PKCE verifier stays on the 3DS; this page never sees it.
 //   2. This page sends the user to Spotify's login with that challenge and state.
 //   3. Spotify redirects back here with ?code=...&state=...
-//   4. The page opens the 3DS's own address on the home network (h= in the QR code)
-//      with the code; the 3DS redeems it together with its verifier. If the phone
-//      can't reach the 3DS, it shows "S3DSP1;<state>;<client id>;<code>" as a few
-//      small cycling QR codes for the 3DS camera instead.
-// No network requests are made from this page and nothing is sent anywhere.
+//   4. "Send to my 3DS" opens the 3DS's address with the code; the 3DS redeems it
+//      together with its verifier.
+// This page makes no network requests of its own and sends nothing anywhere else.
 'use strict';
 
 (function () {
@@ -26,8 +25,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function show(id) {
-    ['view-landing', 'view-start', 'view-send', 'view-code', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
-    if (id !== 'view-code' && cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
+    ['view-landing', 'view-start', 'view-send', 'view-ready', 'view-error'].forEach(function (v) { $(v).hidden = v !== id; });
   }
 
   function fail(title, text) {
@@ -41,7 +39,8 @@
   function isHost(h) { return /^[0-9a-f]{12}$/.test(h); }
   function hostUrl(h) {
     var ip = [0, 2, 4, 6].map(function (i) { return parseInt(h.substr(i, 2), 16); }).join('.');
-    return 'http://' + ip + ':' + parseInt(h.substr(8, 4), 16);
+    var port = parseInt(h.substr(8, 4), 16);
+    return 'http://' + ip + (port === 80 ? '' : ':' + port);
   }
   function isB64url(s, min, max) { return typeof s === 'string' && s.length >= min && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s); }
 
@@ -86,6 +85,10 @@
     if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id)) ||
         (h && !isHost(h))) {
       fail('This link is incomplete', 'Scan the QR code on your 3DS again with your camera app.');
+      return;
+    }
+    if (!h) {
+      fail('Update Waveline', 'This link came from an older version of Waveline on your 3DS. Install the latest version, then start again.');
       return;
     }
     var session = { c: c, s: s, id: id, h: h, t: Date.now() };
@@ -175,7 +178,12 @@
     session.t = Date.now();
     session.reply = 'S3DSP1;' + session.s + ';' + session.cid + ';' + code;
     saveSession(session);
-    renderCode(session.reply, session);
+    if (!host) {   // the start link didn't include the 3DS's address (old Waveline version)
+      clearSession();
+      fail('Update Waveline', 'This sign-in started from an older version of Waveline on your 3DS. Install the latest version, then start again.');
+      return;
+    }
+    renderReady(session);
   }
 
   // ---- step 3: hand the code to the 3DS ------------------------------------------------------
@@ -188,99 +196,29 @@
     session.sent = true;
     saveSession(session);
     show('view-send');
-    $('send-qr').onclick = function () { window.stop(); renderCode(session.reply, session); };
-    // If the 3DS can't be reached the browser may wait a long time: stop and fall back.
+    $('send-cancel').onclick = function () { window.stop(); renderReady(session); };
+    // If the 3DS can't be reached the browser may wait a long time: stop and explain.
     // (When the 3DS answers, this page is gone before the timer fires.)
     if (sendTimer) clearTimeout(sendTimer);
     sendTimer = setTimeout(function () {
-      if (!$('view-send').hidden) { window.stop(); renderCode(session.reply, session); }
-    }, 6000);
+      if (!$('view-send').hidden) { window.stop(); renderReady(session); }
+    }, 8000);
     var q = new URLSearchParams({ s: session.s, id: session.cid, code: session.reply.split(';')[3] });
     location.assign(hostUrl(session.h) + '/c?' + q.toString());
   }
   var sendTimer = null;
 
-  // Spotify's codes are a few hundred characters: as one QR code (about 69x69) that is
-  // too dense for the 3DS camera (0.3 MP, fixed focus). Split the reply into small
-  // 29x29 codes (QR version 3: 53 bytes) "S3D2<i><n><tag><chunk>" and cycle through
-  // them; the 3DS keeps the parts it has and joins them in any order.
-  //   i, n: one base-36 digit each (1-based), tag: first 4 characters of the state.
-  var PART_BYTES = 53;
-  var PART_MS = 800;
-  var cycleTimer = null;
-
-  function splitReply(text) {
-    var tag = text.split(';')[1].slice(0, 4);
-    var room = PART_BYTES - 10;
-    var n = Math.max(1, Math.ceil(text.length / room));
-    var per = Math.ceil(text.length / n);
-    var parts = [];
-    for (var i = 0; i < n; i++)
-      parts.push('S3D2' + (i + 1).toString(36) + n.toString(36) + tag + text.slice(i * per, (i + 1) * per));
-    return parts;
-  }
-
-  function drawQr(canvas, text) {
-    var qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.LOW);
-    var border = 4;
-    var box = canvas.parentElement, cs = getComputedStyle(box);
-    var inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    var cssSize = Math.min(inner > 0 ? inner : window.innerWidth - 64, 440);
-    var dpr = window.devicePixelRatio || 1;
-    var px = Math.max(1, Math.floor(cssSize * dpr / (qr.size + border * 2)));
-    var full = px * (qr.size + border * 2);
-    canvas.width = full;
-    canvas.height = full;
-    canvas.style.width = (full / dpr) + 'px';
-    canvas.style.height = (full / dpr) + 'px';
-    var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, full, full);
-    ctx.fillStyle = '#000000';
-    for (var y = 0; y < qr.size; y++)
-      for (var x = 0; x < qr.size; x++)
-        if (qr.getModule(x, y)) ctx.fillRect((x + border) * px, (y + border) * px, px, px);
-    canvas.dataset.modules = String(qr.size);
-    canvas.dataset.text = text;
-  }
-
-  function renderCode(text, session) {
-    show('view-code');
-    // With the 3DS's address: one tap sends the login over Wi-Fi; the QR codes are the fallback.
-    var wifi = !!(session && session.h);
-    var send = $('send-wifi');
-    send.hidden = !wifi;
-    send.textContent = session && session.sent ? 'Try sending to my 3DS again' : 'Send to my 3DS';
-    send.onclick = function () { sendToConsole(session); };
-    $('code-intro').textContent = !wifi
-      ? 'On your 3DS press A (Scan phone\u2019s code) and point the camera at this code.'
-      : session.sent
-        ? 'Your phone couldn\u2019t reach the 3DS (is it on the same Wi-Fi?). Try again, or on your 3DS press A and scan the code below.'
-        : 'Tap the button to finish. (Phone on another network? On your 3DS press A and scan the code below.)';
+  // Back from Spotify: one tap sends the login to the 3DS.
+  function renderReady(session) {
+    show('view-ready');
     $('guide').hidden = true;
-    var canvas = $('qr');
-    var parts = splitReply(text);
-    var dots = $('qr-dots');
-    dots.textContent = '';
-    parts.forEach(function () { dots.appendChild(document.createElement('span')); });
-    var i = 0;
-    function step() {
-      drawQr(canvas, parts[i]);
-      canvas.dataset.part = String(i + 1);
-      canvas.dataset.parts = String(parts.length);
-      Array.prototype.forEach.call(dots.children, function (d, k) { d.className = k === i ? 'on' : ''; });
-      i = (i + 1) % parts.length;
-    }
-    if (cycleTimer) clearInterval(cycleTimer);
-    step();
-    if (parts.length > 1) cycleTimer = setInterval(step, PART_MS);
+    $('send-wifi').textContent = session.sent ? 'Try again' : 'Send to my 3DS';
+    $('send-wifi').onclick = function () { sendToConsole(session); };
+    $('ready-intro').textContent = session.sent
+      ? 'Your phone couldn\u2019t reach the 3DS. Check that the phone is on the same Wi-Fi as the 3DS (not mobile data or a guest network) and that the 3DS still shows the sign-in screen, then try again.'
+      : 'You\u2019re logged in to Spotify. Tap the button to finish signing in on your 3DS.';
     $('done').onclick = function () {
       clearSession();
-      if (cycleTimer) clearInterval(cycleTimer);
-      cycleTimer = null;
-      var ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
       fail('All done', 'You can close this page. Enjoy Waveline!');
       $('view-error').className = 'card';
     };
@@ -297,7 +235,7 @@
       startFromFragment(frag);
     } else {
       var existing = loadSession();
-      if (existing && existing.reply) renderCode(existing.reply, existing);
+      if (existing && existing.reply && existing.h) renderReady(existing);
       else if (existing) renderStart(existing);
       else show('view-landing');
     }

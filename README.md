@@ -38,11 +38,11 @@
 
 1. **Install**: download `Waveline.cia` from [Releases](../../releases) and install it with **FBI**.
 2. **Create a free Spotify app** (one time) at the [developer dashboard](https://developer.spotify.com/dashboard). Add the Redirect URI `https://waveline3ds.github.io/`, tick **Web API**, and add your account under **User Management**.
-3. **Sign in with your phone**: in Waveline choose **Sign in with phone**, scan the code, log in on Spotify, then let the 3DS scan the code on your phone.
+3. **Sign in with your phone**: in Waveline choose **Sign in with phone**, type the address it shows (like `192.168.1.23`) into your phone's browser, log in on Spotify, then tap **Send to my 3DS**. No QR codes, no camera.
 
 <p align="center"><img src="docs/images/phone-signin.png" alt="Phone sign-in pages" width="560"></p>
 
-No phone camera? Use **Waveline-Setup.exe** on Windows (QR code over Wi-Fi, or save to the SD card). The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
+Prefer a PC? Use **Waveline-Setup.exe** on Windows (QR code over Wi-Fi, or save to the SD card). The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
 
 <p align="center"><img src="docs/images/setup-tool.png" alt="Waveline Setup for Windows" width="420"></p>
 
@@ -74,7 +74,7 @@ source/, include/       3DS app (C++17, libctru + citro2d)
   spotify/              OAuth token handling, Web API client, data model
   lyrics/               LRCLIB client and LRC parser
   artwork/              JPEG → GPU texture pipeline and caches
-  auth/                 camera + quirc QR scanner
+  auth/                 Wi-Fi sign-in receiver, camera + quirc QR scanner (PC setup codes)
   ui/                   rendering toolkit, widgets, screens
   third_party/quirc/    QR decoder (ISC)
 romfs/certs/            CA roots used for TLS
@@ -159,9 +159,9 @@ node tests/phone_e2e.js --live
 ```
 
 This runs phone sign-in end to end without a 3DS:
-1. The 3DS logic (host build) creates the start code.
-2. The real page runs in headless Chromium, and a mocked Spotify redirect returns a fake code.
-3. The page's QR code is decoded with quirc, the decoder the 3DS uses, and checked by the 3DS parser.
+1. The 3DS logic (host build) creates the start link and runs the real Wi-Fi receiver on loopback.
+2. Headless Chromium opens the receiver's address (as if typed on the phone), runs the real page, and a mocked Spotify redirect returns a fake code.
+3. **Send to my 3DS** delivers the code to the receiver, where the 3DS parser checks it. Retry, other-browser, old-version and unreachable-3DS cases are covered too.
 
 With `--live`, Spotify's token endpoint is also asked to redeem the fake code, which it must refuse. Run `tests/run_host_tests.sh` first.
 

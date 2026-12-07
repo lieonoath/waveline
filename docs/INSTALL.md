@@ -70,13 +70,12 @@ Spotify requires every remote-control app to have a "Client ID". You make your o
 
 No PC needed. If your Waveline has no **Sign in with phone** button, this build doesn't include it; use the PC method below.
 
-1. Start Waveline and choose **Sign in with phone (A)**. The 3DS shows a QR code on the top screen and an address such as `192.168.1.23` on the bottom screen.
-2. On your phone (on the same Wi-Fi), **type that address into the browser**, or scan the QR code with the phone's camera. Both open the same page.
+1. Start Waveline and choose **Sign in with phone (A)**. The 3DS shows an address such as `192.168.1.23`.
+2. On your phone, connected to the **same Wi-Fi**, type that address into the browser (Safari, Chrome, …).
 3. The first time, paste your **Client ID** (from Step 2) and tap **Continue to Spotify**. The page remembers it for next time.
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
 4. Log in on Spotify's website and tap **Agree**.
-5. Tap **Send to my 3DS** on your phone. This needs the phone and the 3DS on the same Wi-Fi.
-   If the phone can't reach the 3DS (other network, guest Wi-Fi, mobile data), use the cycling QR codes below the button instead. On the 3DS press **A: Scan phone's code** and hold the phone 20–30 cm (8–12 in) from the 3DS outer camera, with the phone held still. If the 3DS says **unreadable**, turn the phone's brightness down to about half.
+5. Tap **Send to my 3DS** on your phone.
 6. The 3DS signs in and opens the Home screen. Done: skip to [Step 5](#step-5-play).
 
 The phone's code works **once**, expires within minutes, and is useless without a secret that never leaves your 3DS. Your password and Spotify tokens are never shown on either screen.
@@ -158,9 +157,10 @@ The touch screen works everywhere: tap to open, drag to scroll, **hold** an item
 | Setup says **port 8888 on this PC is busy** | Another program uses that port. Close it (or restart the PC) and try again. |
 | **403 / "user not registered"** during setup | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
 | 3DS: **"Couldn't reach your PC"** | Same Wi-Fi? Allow the setup tool in Windows Firewall (Private). Try **Change network**. Some routers isolate devices ("AP/client isolation"); use the SD card method. |
-| Phone sign-in: the 3DS won't read the phone's code | First try **Send to my 3DS** (same Wi-Fi), which needs no camera. If you must scan: if the 3DS says *unreadable*, turn the phone's brightness down to about half, hold it steady 20–30 cm away, and avoid reflections. Or use the PC method. |
+| Phone sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); then use the PC method. |
+| Phone sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi, press **Y** to try again. The message includes the reason; mention it when reporting a problem. |
 | Phone sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
-| Phone sign-in: **"That code belongs to a different sign-in"** | You scanned an old code. On the 3DS choose **New QR code** and start again. |
+| Phone sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS press **Y (New code)**, open its address again and log in. |
 | 3DS: **"QR code has expired or was already used"** | Click **New QR code** in the setup tool. |
 | 3DS: **"No active device"** | Open Spotify on a phone/PC and play something briefly, or choose a device in **Devices**. |
 | **"Spotify Premium required"** | Spotify only allows playback control for Premium accounts. Browsing still works. |

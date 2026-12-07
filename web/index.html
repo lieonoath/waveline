@@ -17,19 +17,19 @@
     <img src="icon.png" alt="" width="44" height="44">
     <div>
       <h1>Waveline</h1>
-      <p>Sign in on your phone, then scan the code with your 3DS.</p>
+      <p>Connect Spotify to your Nintendo 3DS.</p>
     </div>
   </header>
 
   <noscript><section class="card error">This page needs JavaScript to sign you in.</section></noscript>
 
-  <!-- Shown when opened directly (not from a 3DS QR code) -->
+  <!-- Shown when opened directly (not via the 3DS's address) -->
   <section id="view-landing" class="card" hidden>
     <h2>Start on your 3DS</h2>
     <ol class="steps">
       <li>Open <b>Waveline</b> and choose <b>Sign in with phone</b>.</li>
-      <li>Scan the QR code on the 3DS top screen with this phone's camera.</li>
-      <li>This page opens again and takes you to Spotify's login.</li>
+      <li>Type the address the 3DS shows (like <b>192.168.1.23</b>) into this phone's browser. The phone must be on the same Wi-Fi.</li>
+      <li>This page opens again and takes you to Spotify's login. Then tap <b>Send to my 3DS</b>.</li>
     </ol>
     <p class="muted">You can create your Spotify app (below) now if you like, so it's ready.</p>
   </section>
@@ -54,29 +54,22 @@
   <section id="view-send" class="card center" hidden>
     <h2>Sending to your 3DS…</h2>
     <p class="muted">Keep your 3DS on the Waveline sign-in screen.</p>
-    <button id="send-qr" class="secondary">Show QR code instead</button>
+    <button id="send-cancel" class="secondary">Cancel</button>
   </section>
 
-  <!-- Back from Spotify: show the code for the 3DS camera -->
-  <section id="view-code" class="card center" hidden>
+  <!-- Back from Spotify: one tap sends the login to the 3DS -->
+  <section id="view-ready" class="card center" hidden>
     <h2>Almost done!</h2>
-    <p id="code-intro"></p>
-    <button id="send-wifi" class="primary" hidden>Send to my 3DS</button>
-    <p class="muted small">The code changes a few times a second; hold still until the 3DS has every part.</p>
-    <canvas id="qr" width="10" height="10" aria-label="Sign-in code for your 3DS"></canvas>
-    <div id="qr-dots" class="dots" aria-hidden="true"></div>
-    <ul class="tips">
-      <li>If the 3DS says <b>unreadable</b>, turn your screen brightness <b>down</b> to about half and avoid reflections.</li>
-      <li>Hold the phone 20–30&nbsp;cm (8–12&nbsp;in) from the 3DS's outer camera, with the code inside the box on the 3DS screen.</li>
-      <li>The code works once and expires in a few minutes.</li>
-    </ul>
+    <p id="ready-intro"></p>
+    <button id="send-wifi" class="primary big">Send to my 3DS</button>
+    <p class="muted small">Keep your 3DS on the Waveline sign-in screen. The login works once and expires in a few minutes.</p>
     <button id="done" class="secondary">I'm signed in. Clear this page</button>
   </section>
 
   <section id="view-error" class="card error" hidden>
     <h2 id="error-title">Something went wrong</h2>
     <p id="error-text"></p>
-    <p class="muted">On your 3DS choose <b>New QR code</b> and scan it again.</p>
+    <p class="muted">On your 3DS press <b>Y (New code)</b> and open its address again.</p>
   </section>
 
   <!-- One-time Spotify app setup guide -->
@@ -101,7 +94,6 @@
     <p>Not affiliated with Spotify or Nintendo.</p>
   </footer>
 </main>
-<script src="qrcodegen.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

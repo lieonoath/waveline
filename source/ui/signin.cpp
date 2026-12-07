@@ -38,7 +38,7 @@ public:
     void update(input::State& in, float) override
     {
         in_ = &in;
-        if ((mode_ == Mode::Phone || mode_ == Mode::Scanning) && phone_.active() && lan_.listening()) {
+        if (mode_ == Mode::Phone && phone_.active() && lan_.listening()) {
             // The phone page sends the login straight here over Wi-Fi (see auth/lanreceiver.h).
             std::string reply;
             bool got = lan_.poll(
@@ -50,7 +50,6 @@ public:
                 },
                 reply);
             if (got) {
-                scanner_.stop();
                 lan_.stop();
                 handleQr(reply);
                 std::fill(reply.begin(), reply.end(), '\0');
@@ -59,40 +58,19 @@ public:
         }
         if (mode_ == Mode::Scanning) {
             std::string qr;
-            if (scanner_.poll(qr)) {
-                if (phone::ReplyAssembler::isPart(qr)) {
-                    // The phone cycles through several small codes; keep scanning until all arrive.
-                    std::string full, err;
-                    switch (parts_.add(qr, phone_, full, err)) {
-                    case phone::ReplyAssembler::Result::Complete:
-                        scanner_.stop();
-                        handleQr(full);
-                        std::fill(full.begin(), full.end(), '\0');
-                        break;
-                    case phone::ReplyAssembler::Result::Error:
-                        scanner_.stop();
-                        parts_.reset();
-                        error_ = err;
-                        mode_ = Mode::Welcome;
-                        break;
-                    default:
-                        break;
-                    }
-                } else {
-                    scanner_.stop();
-                    handleQr(qr);
-                }
+            if (scanner_.poll(qr)) {   // PC setup code
+                scanner_.stop();
+                handleQr(qr);
             } else if (!scanner_.running()) {
                 mode_ = Mode::Welcome;
                 error_ = "The camera stopped unexpectedly.";
             }
-            if (in.action(input::Action::Back)) { scanner_.stop(); mode_ = phone_.active() ? Mode::Phone : Mode::Welcome; }
+            if (in.action(input::Action::Back)) { scanner_.stop(); mode_ = Mode::Welcome; }
             return;
         }
         if (mode_ == Mode::Working) return;
         if (mode_ == Mode::Phone) {
-            if (in.action(input::Action::Select)) startScan();
-            else if (in.key(KEY_Y)) startPhone();
+            if (in.key(KEY_Y)) startPhone();
             else if (in.action(input::Action::Back)) { mode_ = Mode::Welcome; }
             return;
         }
@@ -121,31 +99,33 @@ public:
             float scan = y + fmodf(ui::time() * 90, s);
             rect(x + 6, scan, s - 12, 2, withAlpha(t.accent, 0.6f));
             pill(TOP_W / 2 - 140, 6, 280, 22, rgba(0, 0, 0, 160));
-            text(phone_.active() ? "Point the camera at the code on your phone" : "Point the camera at the QR code on your PC",
-                 TOP_W / 2, 9, S, t.text, Center);
+            text("Point the camera at the QR code on your PC", TOP_W / 2, 9, S, t.text, Center);
             return;
         }
         if (mode_ == Mode::Phone) {
             backdropTop();
-            float qs = 216;
-            rrect(8, 8, qs + 8, qs + 8, 10, rgba(255, 255, 255));
-            if (!qrCode(qrText_, 12, 12, qs))
-                text("Couldn't create the QR code", 12 + qs / 2, 12 + qs / 2, S, rgba(0, 0, 0), Center);
-            float tx = qs + 30, tw = TOP_W - tx - 10;
-            text("Sign in with", tx, 18, M, t.textDim);
-            text("your phone", tx, 38, L, t.text);
-            const char* steps[] = {lan_.listening() ? "Scan this code, or type the address below into your phone's browser."
-                                                    : "Scan this code with your phone's camera.",
-                                   "Log in to Spotify on the page that opens.",
-                                   lan_.listening() ? "Tap \"Send to my 3DS\" on your phone. Done!"
-                                                    : "Press A here and scan the code your phone shows."};
-            float yy = 76;
+            text("Sign in with your phone", TOP_W / 2, 14, L, t.text, Center);
+            if (!lan_.listening()) {
+                const auto& l = wrap("Wi-Fi sign-in couldn't start (" + lan_.error() +
+                                         "). Check the 3DS is connected to Wi-Fi and press Y to try again, "
+                                         "or use Waveline Setup on a Windows PC.",
+                                     textScale(S), 340, 6);
+                for (size_t i = 0; i < l.size(); i++)
+                    text(l[i], TOP_W / 2, 70 + i * lineHeight(S), S, t.danger, Center);
+                return;
+            }
+            text("On your phone's browser, go to:", TOP_W / 2, 48, S, t.textDim, Center);
+            rrect(40, 70, TOP_W - 80, 54, 14, t.surface);
+            text(addr_, TOP_W / 2, 80, XXL, t.accent, Center, TOP_W - 100);
+            const char* steps[] = {"Phone on the same Wi-Fi as this 3DS",
+                                   "Log in to Spotify on the page that opens",
+                                   "Tap \"Send to my 3DS\". Done!"};
+            float yy = 140;
             for (int i = 0; i < 3; i++) {
-                circle(tx + 8, yy + 8, 8, t.accent);
-                text(std::to_string(i + 1), tx + 8, yy + 1, XS, t.onAccent, Center);
-                const auto& lines = wrap(steps[i], textScale(XS), tw - 22, 3);
-                for (size_t k = 0; k < lines.size(); k++) text(lines[k], tx + 22, yy + k * 13, XS, t.text);
-                yy += 18 + lines.size() * 13;
+                circle(70, yy + 8, 9, t.accent);
+                text(std::to_string(i + 1), 70, yy + 1, XS, t.onAccent, Center);
+                text(steps[i], 88, yy, S, t.text);
+                yy += 28;
             }
             return;
         }
@@ -173,32 +153,11 @@ public:
         backdropBottom();
 
         if (mode_ == Mode::Scanning) {
-            header(phone_.active() ? "Scan the code on your phone" : "Scan setup QR code", false);
-            const char* pc[] = {"1. Open Waveline Setup on your PC", "2. Connect your Spotify account there",
-                                "3. Show the QR code to the 3DS camera", "Keep both on the same Wi-Fi network."};
-            const char* ph[] = {"1. Finish logging in on your phone", "2. Your phone shows changing QR codes",
-                                "3. Hold it 20-30 cm away, keep it still", "Unreadable? Lower the phone's brightness."};
-            const char** steps = phone_.active() ? ph : pc;
+            header("Scan setup QR code", false);
+            const char* steps[] = {"1. Open Waveline Setup on your PC", "2. Connect your Spotify account there",
+                                   "3. Show the QR code to the 3DS camera", "Keep both on the same Wi-Fi network."};
             for (int i = 0; i < 4; i++) text(steps[i], 20, 48 + i * 22, S, i == 3 ? t.textDim : t.text, Left, 290);
-            if (parts_.total() == 0) {
-                // Diagnostic line: tells the user (and us) what the decoder is seeing.
-                auto st = scanner_.stats();
-                char buf[96];
-                if (st.frames == 0) snprintf(buf, sizeof buf, "Starting the camera\xE2\x80\xA6");
-                else if (st.seen == 0) snprintf(buf, sizeof buf, "No code in view yet (%lu frames checked)", (unsigned long)st.frames);
-                else snprintf(buf, sizeof buf, "Seen %lu/%lu, unreadable %lu: lower phone brightness, move back",
-                              (unsigned long)st.seen, (unsigned long)st.frames, (unsigned long)st.unreadable);
-                text(buf, 20, 142, XS, t.textDim, Left, 290);
-            }
-            if (parts_.total() > 0) {
-                // Progress through the phone's cycling codes.
-                char buf[64];
-                snprintf(buf, sizeof buf, "Got %d of %d parts. Keep holding steady\xE2\x80\xA6", parts_.have(), parts_.total());
-                text(buf, 20, 142, S, t.accent, Left, 290);
-                rect(20, 164, 280, 6, t.surface);
-                rectGradH(20, 164, 280.f * parts_.have() / parts_.total(), 6, t.accent, t.accent2);
-            }
-            if (button("Cancel", 110, 186, 100, 30, in, false)) { scanner_.stop(); mode_ = phone_.active() ? Mode::Phone : Mode::Welcome; }
+            if (button("Cancel", 110, 186, 100, 30, in, false)) { scanner_.stop(); mode_ = Mode::Welcome; }
             return;
         }
         if (mode_ == Mode::Working) {
@@ -207,31 +166,18 @@ public:
         }
         if (mode_ == Mode::Phone) {
             if (header("Sign in with phone", true, in)) { mode_ = Mode::Welcome; return; }
-            if (lan_.listening()) {
-                // No camera needed: type the address, log in, tap "Send to my 3DS".
-                text("On your phone's browser, go to:", 160, 40, S, t.textDim, Center);
-                rrect(16, 60, 288, 40, 10, t.surface);
-                text(addr_, 160, 68, L, t.accent, Center, 280);
-                const auto& l = wrap("Log in to Spotify, then tap Send to my 3DS. Phone and 3DS must be on the same "
-                                     "Wi-Fi. (Or scan the QR code above with the phone's camera.)",
-                                     textScale(XS), 288, 3);
-                for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 106 + i * 13, XS, t.textDim);
-                if (button("Scan phone's code  (A)", 16, 148, 140, 30, in, false, Icon::Qr)) { startScan(); return; }
-                if (button("New code  (Y)", 164, 148, 140, 30, in, false, Icon::Refresh)) { startPhone(); return; }
-                if (button("Back  (B)", 16, 186, 288, 28, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
-                return;
-            }
-            const auto& l = wrap("Scan the QR code on the top screen with your phone. When your phone shows a code, "
-                                 "press the button below and point the 3DS camera at it.",
-                                 textScale(S), 290, 4);
+            const auto& l = wrap(lan_.listening()
+                                     ? "Type the address on the top screen into your phone's browser (Safari, Chrome...). "
+                                       "Waveline signs in as soon as you tap Send to my 3DS on your phone."
+                                     : "Wi-Fi sign-in isn't available right now. Press Y to try again, or go Back and "
+                                       "use a PC instead.",
+                                 textScale(S), 288, 5);
             for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 44 + i * lineHeight(S), S, t.textDim);
-            if (button("Scan phone's code  (A)", 16, 128, 288, 36, in, true, Icon::Qr, true)) { startScan(); return; }
-            if (button("New QR code  (Y)", 16, 172, 140, 30, in, false, Icon::Refresh)) { startPhone(); return; }
-            if (button("Back  (B)", 164, 172, 140, 30, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
-            if (!lan_.error().empty())   // shows why the no-camera Wi-Fi sign-in isn't offered
-                text("Wi-Fi sign-in unavailable: " + lan_.error(), 160, 214, XS, t.danger, Center, 300);
-            else
-                text("No phone app needed - just the camera and a browser.", 160, 214, XS, t.textFaint, Center);
+            if (button("New code  (Y)", 16, 150, 140, 32, in, false, Icon::Refresh)) { startPhone(); return; }
+            if (button("Back  (B)", 164, 150, 140, 32, in, false, Icon::Back)) { mode_ = Mode::Welcome; return; }
+            text(lan_.listening() ? "Not working? Check the phone isn't on mobile data or guest Wi-Fi."
+                                  : "Problem: " + lan_.error(),
+                 160, 200, XS, lan_.listening() ? t.textFaint : t.danger, Center, 300);
             return;
         }
 
@@ -287,8 +233,8 @@ private:
             else snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", o[0], o[1], o[2], o[3], lan_.port());
             addr_ = buf;
         }
-        qrText_ = phone::startUrl(phone_);
-        lan_.setLanding(qrText_);   // typing the address leads to the same start link
+        startLink_ = phone::startUrl(phone_);
+        lan_.setLanding(startLink_);   // typing the address leads to the same start link
         mode_ = Mode::Phone;
     }
 
@@ -301,7 +247,6 @@ private:
             mode_ = Mode::Welcome;
             return;
         }
-        parts_.reset();
         mode_ = Mode::Scanning;
     }
 
@@ -317,7 +262,7 @@ private:
             // Hand the session to the worker; the code can only be redeemed once.
             phone::Session s = phone_;
             phone_.wipe();
-            qrText_.clear();
+            startLink_.clear();
             mode_ = Mode::Working;
             status_ = "Signing in to Spotify\xE2\x80\xA6";
             net::submit(net::Lane::Content, [this, s, cid, code]() mutable {
@@ -331,7 +276,7 @@ private:
         uint8_t key[32];
         if (!Auth::parseHandoffQr(qr, url, sid, key)) {
             error_ = phone::enabled()
-                         ? "That QR code isn't from Waveline. Scan the code shown on your phone or in the PC setup app."
+                         ? "That QR code isn't from Waveline Setup. Scan the code shown in the PC setup app."
                          : "That QR code isn't from Waveline Setup. Make sure you scan the code shown after connecting.";
             mode_ = Mode::Welcome;
             return;
@@ -386,11 +331,10 @@ private:
     input::State* in_ = nullptr;
     Mode mode_ = Mode::Welcome;
     auth::QrScanner scanner_;
-    phone::ReplyAssembler parts_;
     auth::LanReceiver lan_;
     std::string addr_;   // what to type in the phone's browser
     phone::Session phone_;
-    std::string qrText_;
+    std::string startLink_;
     std::string error_, status_;
 };
 

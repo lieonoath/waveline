@@ -2,16 +2,17 @@
 
 This folder is the static page that lets people sign in to Waveline with a
 phone. It is plain HTML/CSS/JS with no server, no build step, no analytics and
-no third-party requests. Spotify redirects here after login, and the page turns
-the one-time authorization code into a QR code for the 3DS camera. The PKCE
-verifier never leaves the 3DS, so the code is useless to anyone else.
+no third-party requests. The phone reaches it through the 3DS's own address on
+the home network. Spotify redirects here after login, and **Send to my 3DS**
+hands the one-time authorization code to the 3DS over Wi-Fi. The PKCE verifier
+never leaves the 3DS, so the code is useless to anyone else.
 
 ## Publishing on GitHub Pages
 
 1. Create a **public** repository, e.g. `waveline-signin`. Your app's source can
    stay in a private repository: only these files need to be public.
 2. Upload the contents of this folder (`index.html`, `app.js`, `style.css`,
-   `qrcodegen.js`, `icon.png`, `.nojekyll`) to the root of the repository.
+   `icon.png`, `.nojekyll`) to the root of the repository.
 3. Settings → Pages → *Deploy from a branch* → `main` / `(root)` → Save.
 4. Your page is at `https://waveline3ds.github.io/`. Open it once to check.
 5. Build the 3DS app with that address (the trailing `/` matters):
@@ -31,8 +32,3 @@ built into the 3DS app.
 Users then skip the "create a Spotify app" step. Spotify's Development Mode lets
 **at most 5 accounts** use one Client ID, and each must be added under User
 Management. Use this for yourself and friends, not for a public release.
-
-## Files
-
-* `qrcodegen.js`: QR Code generator library by Project Nayuki (MIT), compiled
-  from the TypeScript source.

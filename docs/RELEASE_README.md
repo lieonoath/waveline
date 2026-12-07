@@ -24,7 +24,7 @@ A Spotify Connect remote for the Nintendo 3DS. It shows Now Playing with big art
    * Tick **Web API**.
    * Add your account under **User Management**.
 3. Sign in, using either of these:
-   * **Phone:** on the 3DS choose **Sign in with phone**, scan the code with your phone and log in. Then let the 3DS scan the code your phone shows. This option only appears in builds that include it.
+   * **Phone:** on the 3DS choose **Sign in with phone**, type the address it shows into your phone's browser (same Wi-Fi), log in, then tap **Send to my 3DS**. This option only appears in builds that include it.
    * **PC:** run `Waveline-Setup.exe`, paste the Client ID, click **CONNECT SPOTIFY** and log in in your browser. On the 3DS, scan the QR code, or use **Save to SD card…**.
 
 Revoke access at any time: <https://www.spotify.com/account/apps/>.
@@ -36,7 +36,7 @@ Built and checked automatically:
 * Both 3DS files were built and checked for valid structure (3DSX header with SMDH and RomFS; CIA parsed with ctrtool).
 * Unit tests ran on a PC: networking, JSON parsing, LRC parsing and encryption.
 * The setup tool's self-tests and its QR handoff ran under Wine.
-* Phone sign-in ran end to end in headless Chromium with a simulated Spotify redirect, decoding the QR code with the same decoder the 3DS uses.
+* Phone sign-in ran end to end in headless Chromium with a simulated Spotify redirect, sending the login to the real Wi-Fi receiver code of the 3DS app.
 
 **Not tested:** this release has not been run on real 3DS hardware or in an emulator, and no logged-in Spotify session was tested end to end. Please report problems.
 
