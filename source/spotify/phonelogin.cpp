@@ -96,7 +96,7 @@ bool isReply(const std::string& qr) { return qr.compare(0, strlen(kPrefix), kPre
 bool parseReply(const std::string& qr, const Session& s, std::string& clientId, std::string& code, std::string& err)
 {
     if (!isReply(qr)) { err = "That reply isn't from the Waveline sign-in page."; return false; }
-    if (!s.active()) { err = "Choose \"Sign in with phone\" first, then scan the code on your phone."; return false; }
+    if (!s.active()) { err = "Choose \"Sign in\" on the 3DS first, then type the address it shows into your browser."; return false; }
     auto parts = util::split(qr.substr(strlen(kPrefix)), ';');
     if (parts.size() != 3) { err = "The sign-in data was damaged. Try again."; return false; }
     if (parts[0] != s.state) {

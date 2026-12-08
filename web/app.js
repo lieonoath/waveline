@@ -87,7 +87,7 @@
     var c = params.get('c'), s = params.get('s'), id = params.get('id') || '', h = params.get('h') || '';
     if (params.get('v') !== '1' || !isB64url(c, 43, 43) || !isB64url(s, 16, 64) || (id && !isClientId(id)) ||
         (h && !isHost(h))) {
-      fail('This link is incomplete', 'On your 3DS choose Sign in with phone, then type the address it shows into this browser.');
+      fail('This link is incomplete', 'On your 3DS choose Sign in, then type the address it shows into this browser.');
       return;
     }
     if (!h) {

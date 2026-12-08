@@ -1,4 +1,4 @@
-// Waveline - Sign-in with a phone over Wi-Fi (see auth/lanreceiver.h and
+// Waveline - Sign-in from any browser on the same Wi-Fi (see auth/lanreceiver.h and
 // spotify/phonelogin.h)
 #include "app.h"
 #include "auth/lanreceiver.h"
@@ -69,7 +69,7 @@ public:
         const Theme& t = theme();
         if (mode_ == Mode::Phone) {
             backdropTop();
-            text("Sign in with your phone", TOP_W / 2, 14, L, t.text, Center);
+            text("Sign in", TOP_W / 2, 14, L, t.text, Center);
             if (!lan_.listening()) {
                 const auto& l = wrap("Wi-Fi sign-in couldn't start (" + lan_.error() +
                                          "). Check the 3DS is connected to Wi-Fi and press Y to try again.",
@@ -78,10 +78,10 @@ public:
                     text(l[i], TOP_W / 2, 70 + i * lineHeight(S), S, t.danger, Center);
                 return;
             }
-            text("On your phone's browser, go to:", TOP_W / 2, 48, S, t.textDim, Center);
+            text("In any web browser, go to:", TOP_W / 2, 48, S, t.textDim, Center);
             rrect(40, 70, TOP_W - 80, 54, 14, t.surface);
             text(addr_, TOP_W / 2, 80, XXL, t.accent, Center, TOP_W - 100);
-            const char* steps[] = {"Phone on the same Wi-Fi as this 3DS",
+            const char* steps[] = {"Phone, tablet or PC on the same Wi-Fi",
                                    "Log in to Spotify on the page that opens",
                                    "Tap \"Send to my 3DS\". Done!"};
             float yy = 140;
@@ -121,9 +121,9 @@ public:
             return;
         }
         if (mode_ == Mode::Phone) {
-            if (header("Sign in with phone", true, in)) { lan_.stop(); mode_ = Mode::Welcome; return; }
+            if (header("Sign in", true, in)) { lan_.stop(); mode_ = Mode::Welcome; return; }
             const auto& l = wrap(lan_.listening()
-                                     ? "Type the address on the top screen into your phone's browser (Safari, Chrome...). "
+                                     ? "Type the address on the top screen into a browser on your phone, tablet or computer. "
                                        "Waveline signs in as soon as you tap Send to my 3DS on your phone."
                                      : "Wi-Fi sign-in isn't available right now. Check the 3DS is connected to "
                                        "Wi-Fi and press Y to try again.",
@@ -139,10 +139,10 @@ public:
 
         text("Sign in to Spotify", 16, 10, L, t.text);
         if (phone::enabled()) {
-            const auto& intro = wrap("Use your phone's browser. Your phone and this 3DS need to be on the same Wi-Fi.",
+            const auto& intro = wrap("Use a browser on any phone, tablet or computer on the same Wi-Fi as this 3DS.",
                                      textScale(S), 290, 3);
             for (size_t i = 0; i < intro.size(); i++) text(intro[i], 16, 36 + i * lineHeight(S), S, t.textDim);
-            if (button("Sign in with phone  (A)", 16, 96, 288, 44, in, true, Icon::Phone, true)) { startPhone(); return; }
+            if (button("Sign in  (A)", 16, 96, 288, 44, in, true, Icon::Phone, true)) { startPhone(); return; }
         } else {
             const auto& intro = wrap("This build has no sign-in page set. Rebuild it with SETUP_PAGE_URL "
                                      "(see the README).", textScale(S), 290, 4);
@@ -238,7 +238,7 @@ private:
     input::State* in_ = nullptr;
     Mode mode_ = Mode::Welcome;
     auth::LanReceiver lan_;
-    std::string addr_;   // what to type in the phone's browser
+    std::string addr_;   // what to type in the browser
     phone::Session phone_;
     std::string startLink_;
     std::string error_, status_;

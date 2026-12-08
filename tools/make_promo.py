@@ -44,7 +44,7 @@ def social_preview():
     d = ImageDraw.Draw(img)
     centered(d, 290, "Waveline", font(110), (255, 255, 255, 255), W)
     centered(d, 425, "A Spotify Connect remote for Nintendo 3DS", font(36, bold=False), (225, 218, 255, 255), W)
-    centered(d, 480, "Now playing  ·  synced lyrics  ·  search  ·  library  ·  sign in with your phone",
+    centered(d, 480, "Now playing  ·  synced lyrics  ·  search  ·  library  ·  devices",
              font(24, bold=False), (190, 182, 220, 255), W)
     path = os.path.join(OUT, "social-preview.png")
     img.convert("RGB").save(path, optimize=True)
@@ -74,7 +74,7 @@ def phone_gif(shots):
             d.rounded_rectangle([24, CAP, FW - 24, CAP + SH], radius=22, fill=(24, 24, 36, 255))
             img.alpha_composite(emblem(110), ((FW - 110) // 2, CAP + 50))
             d = ImageDraw.Draw(img)
-            centered(d, CAP + 190, "On your phone's browser, go to:", font(17, bold=False), (200, 192, 230, 255), FW)
+            centered(d, CAP + 190, "In any web browser, go to:", font(17, bold=False), (200, 192, 230, 255), FW)
             d.rounded_rectangle([60, CAP + 225, FW - 60, CAP + 295], radius=16, fill=(36, 36, 54, 255))
             centered(d, CAP + 238, "192.168.1.23", font(36), CORAL + (255,), FW)
             centered(d, CAP + 330, "Same Wi-Fi as your 3DS.", font(17, bold=False), (200, 192, 230, 255), FW)
@@ -85,8 +85,8 @@ def phone_gif(shots):
     crop = lambda h: (0, 0, 1170, h)
     sh_px = round(SH * 1170 / (FW - 48))
     frames = [
-        frame(1, "Sign in with phone", "Waveline shows an address", None),
-        frame(2, "Type it on your phone", "Paste your Client ID, continue", "phone-2-start.png", crop(min(sh_px, 1180))),
+        frame(1, "Choose Sign in", "Waveline shows an address", None),
+        frame(2, "Type it in a browser", "Paste your Client ID, continue", "phone-2-start.png", crop(min(sh_px, 1180))),
         frame(3, "Log in on Spotify", "Then tap Send to my 3DS", "phone-3-ready.png", crop(sh_px)),
         frame(4, "Done!", "The 3DS finishes signing in", "phone-4-sent.png", (0, 400, 1170, 400 + sh_px)),
     ]

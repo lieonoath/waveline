@@ -5,7 +5,7 @@ This guide takes you from nothing to controlling Spotify from your 3DS. It takes
 > **Important**
 > * Waveline is a **remote control** (Spotify Connect). Music plays on your phone, PC, speaker or TV. The 3DS shows what's playing, lyrics and your library, and sends the commands.
 > * Spotify only allows playback control for **Spotify Premium** accounts.
-> * You never type your Spotify password on the 3DS. You log in once in your phone's browser.
+> * You never type your Spotify password on the 3DS. You log in once in a web browser on your phone, tablet or computer.
 
 ## What you need
 
@@ -63,11 +63,11 @@ Spotify requires every remote-control app to have a "Client ID". You make your o
 >
 > **Using a build with a built-in Client ID** (e.g. one shared among friends)? Skip this step: the person who made the build adds you under User Management instead.
 
-## Step 3: Sign in with your phone
+## Step 3: Sign in
 
 No PC needed.
 
-1. Start Waveline and choose **Sign in with phone (A)**. The 3DS shows an address such as `192.168.1.23`.
+1. Start Waveline and choose **Sign in (A)**. The 3DS shows an address such as `192.168.1.23`.
 2. On your phone, connected to the **same Wi-Fi**, type that address into the browser (Safari, Chrome, …).
 3. The first time, paste your **Client ID** (from Step 2) and tap **Continue to Spotify**. The page remembers it for next time.
    The page also shows its own address with a **Copy** button: that's the Redirect URI to add in Step 2 if you haven't yet.
@@ -120,13 +120,13 @@ The touch screen works everywhere: tap to open, drag to scroll, **hold** an item
 | Problem | What to do |
 |---|---|
 | **403 / "user not registered"** during sign-in | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
-| Phone sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); turn that off in the router settings, or use a network without it. |
-| Phone sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi, press **Y** to try again. The message includes the reason; mention it when reporting a problem. |
-| Phone sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
-| Phone sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS press **Y (New code)**, open its address again and log in. |
+| Sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone (or tablet/computer) on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); turn that off in the router settings, or use a network without it. |
+| Sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi, press **Y** to try again. The message includes the reason; mention it when reporting a problem. |
+| Sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
+| Sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS press **Y (New code)**, open its address again and log in. |
 | 3DS: **"No active device"** | Open Spotify on a phone/PC and play something briefly, or choose a device in **Devices**. |
 | **"Spotify Premium required"** | Spotify only allows playback control for Premium accounts. Browsing still works. |
-| **"Access revoked"** / asked to sign in again | The login was removed or expired. Use **Settings → Spotify account → Re-authenticate** and sign in with your phone again. |
+| **"Access revoked"** / asked to sign in again | The login was removed or expired. Use **Settings → Spotify account → Re-authenticate** and sign in again. |
 | **"Too many requests"** | Spotify is rate-limiting this Client ID. Waveline waits automatically. |
 | A playlist says it can't be opened | Since 2026 Spotify only lets Development Mode apps read the contents of playlists you **own or collaborate on**. You can still play it. |
 | No lyrics | LRCLIB doesn't have that song yet. Instrumental tracks are labelled as such. |

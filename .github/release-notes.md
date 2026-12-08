@@ -19,11 +19,11 @@ A Spotify Connect remote for your Nintendo 3DS: now playing, synced lyrics, sear
 1. Download **`Waveline.cia`** below.
 2. Copy it to `SD:/cias/` on your 3DS SD card.
 3. Open **FBI** → *SD* → *cias* → `Waveline.cia` → **Install and delete CIA**. (Updating? Install over the old version; your login is kept.)
-4. Open **Waveline** from the HOME Menu and choose **Sign in with phone**.
+4. Open **Waveline** from the HOME Menu and choose **Sign in**.
 
 > Needs a 3DS with custom firmware, Spotify **Premium**, and a free Spotify developer app (the sign-in page walks you through it).
 
 ### 🔐 Sign-in
-In Waveline choose **Sign in with phone**, type the address it shows into your phone's browser (same Wi-Fi), log in on Spotify's own site, then tap **Send to my 3DS**. No password is ever typed on the 3DS, and no PC is needed.
+In Waveline choose **Sign in**, type the address it shows into the browser on any phone, tablet or computer on the same Wi-Fi, log in on Spotify's own site, then tap **Send to my 3DS**. No password is ever typed on the 3DS, and no PC is needed.
 
 <sub>Built automatically by GitHub Actions. Not affiliated with Spotify or Nintendo.</sub>

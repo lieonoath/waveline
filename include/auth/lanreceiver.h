@@ -5,7 +5,7 @@
 // Spotify login the phone page simply opens
 //     http://<3DS ip>:<port>/c?s=<state>&id=<client id>&code=<code>
 // and the 3DS signs in at once, with no second QR code to scan. Opening
-// http://<3DS ip>/ (typed in the phone's browser) leads to the same start link
+// http://<3DS ip>/ (typed into a browser) leads to the same start link
 // as the QR code, so no QR code is needed at all. It is plain HTTP
 // inside the home network, which is fine for this value: the code is single-use,
 // short-lived and worthless without the PKCE verifier that never leaves the 3DS

@@ -11,7 +11,7 @@ This document explains how Waveline logs in, what is stored where, and how to re
 * Credentials at rest on the SD card are encrypted and bound to the console.
 * Nothing from Spotify (tokens, user ID, account data) is sent to LRCLIB.
 
-## Sign-in (phone over Wi-Fi)
+## Sign-in (any browser on the same Wi-Fi)
 
 Sign-in uses Authorization Code + PKCE. The browser part runs on the user's phone, the token exchange runs on the 3DS, and the two talk over the home Wi-Fi. No PC and no QR codes are involved.
 

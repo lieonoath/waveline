@@ -172,7 +172,7 @@ void LanReceiver::serve(int c, const std::function<bool(const std::string&, std:
     size_t sp = req.find(' ', 4);
     std::string target = req.substr(4, sp == std::string::npos ? std::string::npos : sp - 4);
     if ((target == "/" || target.compare(0, 2, "/?") == 0) && !landing_.empty()) {
-        // Typed into the phone's browser: continue to the sign-in page (same link as the QR code).
+        // Typed into a browser: continue to the sign-in page.
         respond(c, 302,
                 "<!DOCTYPE html><meta charset=\"utf-8\"><a href=\"" + landing_ + "\">Continue to Waveline sign-in</a>",
                 landing_);

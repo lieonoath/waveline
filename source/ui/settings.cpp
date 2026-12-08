@@ -207,7 +207,7 @@ private:
             section("ACTIONS");
             row(Icon::Refresh, "Re-authenticate", nullptr, [] {
                 App::get().openOverlay(makeConfirm("Sign in again?",
-                    "You'll sign in again with your phone over Wi-Fi.", "Continue",
+                    "You'll sign in again from a browser on the same Wi-Fi.", "Continue",
                     [] { App::get().openSignIn(); }));
             });
             row(Icon::Logout, "Disconnect Spotify", nullptr, [] {
