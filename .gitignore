@@ -1,12 +1,10 @@
 build/
 build-host/
-windows-setup/build/
 *.3dsx
 *.cia
 *.elf
 *.smdh
 release/
 s3ds-data/
-*.zip
 *.bundle
 __pycache__/

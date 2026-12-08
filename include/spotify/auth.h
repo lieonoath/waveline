@@ -42,7 +42,6 @@ public:
     AuthState state();
     std::string clientId();
     std::string displayName();
-    bool importedThisLaunch() const { return imported_; }
 
     // Thread-safe; refreshes when the cached token is within 60 s of expiry.
     TokenError accessToken(std::string& out, bool forceRefresh = false);
@@ -64,7 +63,6 @@ private:
     AuthState state_ = AuthState::SignedOut;
     std::string access_;
     uint64_t expiresAtMs_ = 0;
-    bool imported_ = false;
 };
 
 } // namespace spotify

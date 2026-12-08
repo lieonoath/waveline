@@ -516,13 +516,6 @@ void icon(Icon i, float cx, float cy, float s, uint32_t c)
         ring(cx, cy, s * 0.36f, t, c, 0.5f, 4.9f);
         tri(cx + s * 0.18f, cy - s * 0.5f, cx + s * 0.18f, cy - s * 0.1f, cx + s * 0.48f, cy - s * 0.3f, c);
         break;
-    case Icon::Qr:
-        strokeRect(cx - h, cy - h, s * 0.42f, s * 0.42f, t, c);
-        strokeRect(cx + s * 0.08f, cy - h, s * 0.42f, s * 0.42f, t, c);
-        strokeRect(cx - h, cy + s * 0.08f, s * 0.42f, s * 0.42f, t, c);
-        rect(cx + s * 0.12f, cy + s * 0.12f, s * 0.14f, s * 0.14f, c);
-        rect(cx + s * 0.32f, cy + s * 0.32f, s * 0.14f, s * 0.14f, c);
-        break;
     case Icon::SdCard:
         strokeRect(cx - s * 0.36f, cy - h, s * 0.72f, s, t, c);
         for (int k = 0; k < 3; k++) rect(cx - s * 0.2f + k * s * 0.15f, cy - s * 0.38f, t, s * 0.2f, c);

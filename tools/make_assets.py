@@ -127,14 +127,9 @@ def make_jingle(path):
         w.writeframes(struct.pack("<%dh" % len(samples), *samples))
 
 
-def make_png_preview(path):
-    emblem(256).save(path)
-
-
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "assets"), exist_ok=True)
     make_icon(os.path.join(ROOT, "assets", "icon.png"))
     make_banner(os.path.join(ROOT, "assets", "banner.png"))
     make_jingle(os.path.join(ROOT, "assets", "banner.wav"))
-    make_png_preview(os.path.join(ROOT, "assets", "icons", "emblem-256.png"))
     print("assets generated")

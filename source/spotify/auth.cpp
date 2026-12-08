@@ -159,7 +159,6 @@ bool Auth::importJson(const std::string& json, std::string& err)
     access_.clear();
     expiresAtMs_ = 0;
     if (!saveLocked()) { err = "Couldn't write account.dat to the SD card."; return false; }
-    imported_ = true;
     return true;
 }
 

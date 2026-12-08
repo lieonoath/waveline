@@ -75,7 +75,7 @@ void placeholderArt(float x, float y, float size, const std::string& seed, float
 enum class Icon {
     Play, Pause, Next, Prev, Search, Home, Library, Lyrics, Queue, Devices, Settings,
     Heart, HeartFill, Shuffle, Repeat, RepeatOne, Volume, VolumeMute, Back, Chevron, ChevronDown,
-    Plus, More, Check, Wifi, WifiOff, Album, Artist, Playlist, Clock, Refresh, Qr, SdCard, Close,
+    Plus, More, Check, Wifi, WifiOff, Album, Artist, Playlist, Clock, Refresh, SdCard, Close,
     Phone, Computer, Speaker, Tv, Note, Info, User, Filter, Logout, Gamepad, Palette, Trash,
 };
 void icon(Icon i, float cx, float cy, float size, uint32_t c);
