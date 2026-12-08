@@ -159,7 +159,7 @@
     var host = sp.length > 2 ? sp[2] : (session && session.h) || '';
     if (!isB64url(s3ds, 16, 64) || !isClientId(cid || '') || (host && !isHost(host)) || sp.length > 3) {
       clearSession();
-      fail('This sign-in expired', 'Start again from your 3DS: press New code (Y), then type the address it shows into this browser.');
+      fail('This sign-in expired', 'Start again from your 3DS: go Back, choose Sign in again, then type the address it shows into this browser.');
       return;
     }
     // When this tab started the sign-in, it must be the same one. (A different tab or

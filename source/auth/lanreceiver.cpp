@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -68,8 +69,27 @@ std::string page(bool ok, const std::string& msg)
            (ok ? "<div class=\"i\">&#x2705;</div><h1>Sent to your 3DS</h1><p>Look at your 3DS: it is finishing the "
                  "sign-in. You can close this tab.</p>"
                : "<div class=\"i\">&#x26A0;&#xFE0F;</div><h1>Not signed in</h1><p>" + esc +
-                     "</p><p>Go back to show a QR code your 3DS can scan instead.</p>") +
+                     "</p><p>Go back and tap Send to my 3DS again, or start again from Sign in on your 3DS.</p>") +
            "</main></body></html>";
+}
+
+// Close after the browser has had the whole response: stop sending, let the peer
+// close its side (bounded wait), then close. An immediate close() could reset the
+// connection before the page arrived, and the browser would retry the request.
+void closeGracefully(int fd)
+{
+    shutdown(fd, SHUT_WR);
+    char buf[256];
+    for (int waited = 0; waited < 300;) {
+        ssize_t n = recv(fd, buf, sizeof buf, 0);
+        if (n == 0) break;          // peer closed
+        if (n > 0) continue;        // discard anything else it sent
+        if (errno != EAGAIN && errno != EWOULDBLOCK) break;
+        struct pollfd p = {fd, POLLIN, 0};
+        ::poll(&p, 1, 20);
+        waited += 20;
+    }
+    close(fd);
 }
 
 void sendAll(int fd, const std::string& s)
@@ -135,6 +155,8 @@ bool LanReceiver::start(uint32_t ipNetOrder, std::string& host)
 
 void LanReceiver::stop()
 {
+    std::fill(acceptedTarget_.begin(), acceptedTarget_.end(), '\0');
+    acceptedTarget_.clear();
     if (fd_ >= 0) close(fd_);
     fd_ = -1;
     port_ = 0;
@@ -148,13 +170,13 @@ bool LanReceiver::poll(const std::function<bool(const std::string&, std::string&
         int c = ::accept(fd_, nullptr, nullptr);
         if (c < 0) break;
         setNonBlocking(c);
-        serve(c, accept, reply, accepted);
-        close(c);
+        if (serve(c, accept, reply, accepted)) closeGracefully(c);   // a page was sent
+        else close(c);                                                 // idle or not HTTP
     }
     return accepted;
 }
 
-void LanReceiver::serve(int c, const std::function<bool(const std::string&, std::string&)>& accept, std::string& reply,
+bool LanReceiver::serve(int c, const std::function<bool(const std::string&, std::string&)>& accept, std::string& reply,
                         bool& accepted)
 {
     std::string req;
@@ -168,7 +190,7 @@ void LanReceiver::serve(int c, const std::function<bool(const std::string&, std:
         ::poll(&p, 1, 20);
         waited += 20;
     }
-    if (req.compare(0, 4, "GET ") != 0) return;   // idle or not HTTP: just close
+    if (req.compare(0, 4, "GET ") != 0) return false;   // idle or not HTTP: just close
     size_t sp = req.find(' ', 4);
     std::string target = req.substr(4, sp == std::string::npos ? std::string::npos : sp - 4);
     if ((target == "/" || target.compare(0, 2, "/?") == 0) && !landing_.empty()) {
@@ -176,25 +198,31 @@ void LanReceiver::serve(int c, const std::function<bool(const std::string&, std:
         respond(c, 302,
                 "<!DOCTYPE html><meta charset=\"utf-8\"><a href=\"" + landing_ + "\">Continue to Waveline sign-in</a>",
                 landing_);
-        return;
+        return true;
+    }
+    if (!acceptedTarget_.empty() && target == acceptedTarget_) {
+        respond(c, 200, page(true, ""));   // the browser repeated a request we already took
+        return true;
     }
     if (target.compare(0, 3, "/c?") != 0) {
         respond(c, 404, page(false, "This address is only used by the Waveline sign-in page."));
-        return;
+        return true;
     }
     std::string q = target.substr(3), s = param(q, "s"), id = param(q, "id"), code = param(q, "code");
     if (!safeValue(s) || !safeValue(id) || !safeValue(code)) {
         respond(c, 400, page(false, "The sign-in data was incomplete."));
-        return;
+        return true;
     }
     std::string r = "S3DSP1;" + s + ";" + id + ";" + code, err;
     if (!accept(r, err)) {
         respond(c, 400, page(false, err));
-        return;
+        return true;
     }
     respond(c, 200, page(true, ""));
+    acceptedTarget_ = target;
     reply = r;
     accepted = true;
+    return true;
 }
 
 } // namespace auth

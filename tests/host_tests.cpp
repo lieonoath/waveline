@@ -257,7 +257,7 @@ static void testLanReceiver()
     auto r = roundTrip("/", false, reply);   // no landing set yet
     CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 404") == 0);
     lan.setLanding(phone::startUrl(s));
-    r = roundTrip("/", false, reply);         // typed into the phone's browser
+    r = roundTrip("/", false, reply);         // typed into a browser
     CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 302") == 0 &&
           r.second.find("\r\nLocation: " + phone::startUrl(s) + "\r\n") != std::string::npos);
     r = roundTrip("/favicon.ico", false, reply);
@@ -271,9 +271,20 @@ static void testLanReceiver()
     r = roundTrip("/c?s=" + s.state + "&id=" + cidOk + "&code=" + code, false, reply);
     CHECK(r.first && r.second.compare(0, 12, "HTTP/1.1 200") == 0 && r.second.find("Sent to your 3DS") != std::string::npos);
     CHECK(reply == "S3DSP1;" + s.state + ";" + cidOk + ";" + code);
+    CHECK(r.second.find("</html>") != std::string::npos);   // whole page arrived before the close
+    // The browser repeats the request (e.g. after a dropped connection) once the 3DS has
+    // already taken the login and wiped the session: same "Sent" page, not re-run.
+    std::string accepted = "/c?s=" + s.state + "&id=" + cidOk + "&code=" + code;
+    s.wipe();
+    reply.clear();
+    r = roundTrip(accepted, false, reply);
+    CHECK(!r.first && reply.empty() && r.second.compare(0, 12, "HTTP/1.1 200") == 0 &&
+          r.second.find("Sent to your 3DS") != std::string::npos);
+    r = roundTrip("/c?s=otherstateotherstate&id=" + cidOk + "&code=" + code, false, reply);
+    CHECK(!r.first && r.second.compare(0, 12, "HTTP/1.1 400") == 0);
     lan.stop();
     CHECK(!lan.listening() && rawGet(lan.port() ? lan.port() : 47850, "/") == "CONNECT_FAIL");
-    // No address (e.g. no Wi-Fi): not started, and the QR code has no h=.
+    // No address (e.g. no Wi-Fi): not started.
     CHECK(!lan.start(0, host));
 }
 

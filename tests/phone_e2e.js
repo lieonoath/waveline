@@ -108,8 +108,10 @@ function lineReader(proc) {
   check(await page3.isVisible('#view-ready'), 'login returning to another browser can still be sent');
   await page3.click('#send-wifi');
   await page3.waitForURL(/\/c\?/, { timeout: 10000 }).catch(() => {});
+  // Same login the 3DS already took: answered with "Sent" again, not processed twice.
+  check((await page3.textContent('body')).includes('Sent to your 3DS'), '... and a repeated send still shows "Sent to your 3DS"');
   lr = await lanResult();
-  check(lr.startsWith('LAN OK'), '... and the 3DS accepts it');
+  check(lr === 'LAN NONE', '... without the 3DS taking the code a second time');
   await other.close();
 
   // A link from an old Waveline build (no 3DS address): asks to update.

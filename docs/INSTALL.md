@@ -121,9 +121,9 @@ The touch screen works everywhere: tap to open, drag to scroll, **hold** an item
 |---|---|
 | **403 / "user not registered"** during sign-in | Add your account under **User Management** in the dashboard. Development Mode apps only work for listed users. |
 | Sign-in: the address doesn't open, or **Send to my 3DS** says it couldn't reach the 3DS | Put the phone (or tablet/computer) on the same Wi-Fi as the 3DS (not mobile data, not a guest network: those keep devices apart). Keep the 3DS on the sign-in screen. Try typing `http://` before the address. Some routers isolate devices ("AP/client isolation"); turn that off in the router settings, or use a network without it. |
-| Sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi, press **Y** to try again. The message includes the reason; mention it when reporting a problem. |
+| Sign-in: 3DS says **"Wi-Fi sign-in couldn't start"** | Make sure the 3DS is connected to Wi-Fi; Waveline keeps trying on its own. The message includes the reason; mention it when reporting a problem. |
 | Sign-in: **"Spotify rejected the sign-in page address"** / *INVALID_CLIENT* on the phone | Add the sign-in page's address (shown on the page, with Copy) as a Redirect URI in your Spotify app, exactly, including the final `/`. |
-| Sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS press **Y (New code)**, open its address again and log in. |
+| Sign-in: **"That login belongs to a different sign-in"** | The phone used an older sign-in. On the 3DS go **Back**, choose **Sign in** again, open its address again and log in. |
 | 3DS: **"No active device"** | Open Spotify on a phone/PC and play something briefly, or choose a device in **Devices**. |
 | **"Spotify Premium required"** | Spotify only allows playback control for Premium accounts. Browsing still works. |
 | **"Access revoked"** / asked to sign in again | The login was removed or expired. Use **Settings → Spotify account → Re-authenticate** and sign in again. |

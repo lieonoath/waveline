@@ -36,7 +36,9 @@ public:
     void update(input::State& in, float) override
     {
         in_ = &in;
-        if (mode_ == Mode::Phone && phone_.active() && lan_.listening()) {
+        // Keep listening while signing in too: a browser may repeat its request, and it
+        // should get "Sent to your 3DS" again rather than "refused to connect".
+        if ((mode_ == Mode::Phone || mode_ == Mode::Working) && lan_.listening()) {
             // The phone page sends the login straight here over Wi-Fi (see auth/lanreceiver.h).
             std::string reply;
             bool got = lan_.poll(
@@ -47,8 +49,7 @@ public:
                     return ok;
                 },
                 reply);
-            if (got) {
-                lan_.stop();
+            if (got && mode_ == Mode::Phone) {
                 handleReply(reply);
                 std::fill(reply.begin(), reply.end(), '\0');
                 return;
@@ -56,8 +57,9 @@ public:
         }
         if (mode_ == Mode::Working) return;
         if (mode_ == Mode::Phone) {
-            if (in.key(KEY_Y)) startPhone();
-            else if (in.action(input::Action::Back)) { lan_.stop(); mode_ = Mode::Welcome; }
+            // If the Wi-Fi receiver couldn't start (e.g. Wi-Fi still connecting), retry on its own.
+            if (!lan_.listening() && util::nowMs() >= retryAtMs_) startPhone();
+            if (in.action(input::Action::Back)) { lan_.stop(); mode_ = Mode::Welcome; }
             return;
         }
         if (phone::enabled() && in.action(input::Action::Select)) startPhone();
@@ -72,7 +74,7 @@ public:
             text("Sign in", TOP_W / 2, 14, L, t.text, Center);
             if (!lan_.listening()) {
                 const auto& l = wrap("Wi-Fi sign-in couldn't start (" + lan_.error() +
-                                         "). Check the 3DS is connected to Wi-Fi and press Y to try again.",
+                                         "). Check the 3DS is connected to Wi-Fi. Trying again automatically\xE2\x80\xA6",
                                      textScale(S), 340, 6);
                 for (size_t i = 0; i < l.size(); i++)
                     text(l[i], TOP_W / 2, 70 + i * lineHeight(S), S, t.danger, Center);
@@ -126,11 +128,10 @@ public:
                                      ? "Type the address on the top screen into a browser on your phone, tablet or computer. "
                                        "Waveline signs in as soon as you tap Send to my 3DS on your phone."
                                      : "Wi-Fi sign-in isn't available right now. Check the 3DS is connected to "
-                                       "Wi-Fi and press Y to try again.",
+                                       "Wi-Fi. Waveline keeps trying automatically.",
                                  textScale(S), 288, 5);
             for (size_t i = 0; i < l.size(); i++) text(l[i], 16, 44 + i * lineHeight(S), S, t.textDim);
-            if (button("New code  (Y)", 16, 150, 140, 32, in, false, Icon::Refresh)) { startPhone(); return; }
-            if (button("Back  (B)", 164, 150, 140, 32, in, false, Icon::Back)) { lan_.stop(); mode_ = Mode::Welcome; return; }
+            if (button("Back  (B)", 90, 150, 140, 32, in, false, Icon::Back)) { lan_.stop(); mode_ = Mode::Welcome; return; }
             text(lan_.listening() ? "Not working? Check the phone isn't on mobile data or guest Wi-Fi."
                                   : "Problem: " + lan_.error(),
                  160, 200, XS, lan_.listening() ? t.textFaint : t.danger, Center, 300);
@@ -184,6 +185,7 @@ private:
             else snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", o[0], o[1], o[2], o[3], lan_.port());
             addr_ = buf;
         }
+        retryAtMs_ = util::nowMs() + 3000;
         startLink_ = phone::startUrl(phone_);
         lan_.setLanding(startLink_);   // typing the address leads to the same start link
         mode_ = Mode::Phone;
@@ -213,6 +215,7 @@ private:
     void finish(bool ok, const std::string& err)
     {
         if (!ok) {
+            lan_.stop();
             mode_ = Mode::Welcome;
             error_ = err;
             return;
@@ -240,6 +243,7 @@ private:
     Mode mode_ = Mode::Welcome;
     auth::LanReceiver lan_;
     std::string addr_;   // what to type in the browser
+    uint64_t retryAtMs_ = 0;   // when to retry starting the Wi-Fi receiver
     phone::Session phone_;
     std::string startLink_;
     std::string error_, status_;
