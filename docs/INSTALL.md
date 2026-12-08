@@ -37,7 +37,11 @@ Turn off the 3DS, take out the SD card and put it in your PC.
 2. Put the SD card back, start **FBI** → *SD* → *cias* → `Waveline.cia` → *Install and delete CIA* (or *Install CIA*).
 3. A Waveline icon appears on the HOME Menu.
 
-You can install both; they share the same settings and login.
+**Option C: straight from the internet (.cia, no PC)**
+1. Connect the 3DS to Wi-Fi and start **FBI** → **Remote Install** → **Scan QR Code**.
+2. Point the camera at the QR code in the [README](../README.md) or on the release page and confirm. FBI downloads and installs the newest `Waveline.cia`.
+
+You can install both the .3dsx and the .cia; they share the same settings and login.
 
 ## Step 2: Create your free Spotify developer app (one time)
 

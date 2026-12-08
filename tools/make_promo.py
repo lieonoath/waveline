@@ -2,6 +2,7 @@
 """Generates the promo images:
   docs/images/social-preview.png  GitHub social preview (1280x640, upload in repo Settings)
   docs/images/phone-signin.gif    phone sign-in walkthrough for the README
+  docs/images/fbi-qr.png          QR code for FBI Remote Install (needs: pip install segno)
 
 The GIF uses real screenshots of web/ taken by the end-to-end test:
   node tests/phone_e2e.js --shots DIR && python3 tools/make_promo.py DIR
@@ -95,7 +96,33 @@ def phone_gif(shots):
     print("wrote", path, os.path.getsize(path) // 1024, "KB")
 
 
+# Always the newest release's CIA, so the code stays valid for every version.
+CIA_URL = "https://github.com/lieonoath/waveline/releases/latest/download/Waveline.cia"
+
+
+def fbi_qr():
+    import io
+    import segno
+    # Plain black on white with a full quiet zone: easiest for the 3DS camera to read.
+    buf = io.BytesIO()
+    segno.make(CIA_URL, error="m", micro=False).save(buf, kind="png", scale=8, border=4, dark="#000000", light="#ffffff")
+    buf.seek(0)
+    code = Image.open(buf).convert("RGBA")
+    W, H = code.width + 80, code.height + 150
+    img = backdrop(W, H)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([24, 24, W - 24, 24 + code.height + 32], radius=24, fill=(255, 255, 255, 255))
+    img.alpha_composite(code, (40, 40))
+    d = ImageDraw.Draw(img)
+    centered(d, code.height + 78, "Scan with FBI", font(30), (255, 255, 255, 255), W)
+    centered(d, code.height + 118, "Remote Install \u2192 Scan QR Code", font(18, bold=False), (200, 192, 230, 255), W)
+    path = os.path.join(OUT, "fbi-qr.png")
+    img.convert("RGB").save(path, optimize=True)
+    print("wrote", path)
+
+
 if __name__ == "__main__":
     social_preview()
+    fbi_qr()
     if len(sys.argv) > 1:
         phone_gif(sys.argv[1])

@@ -11,6 +11,11 @@ A Spotify Connect remote for your Nintendo 3DS: now playing, synced lyrics, sear
 | `Waveline.3dsx` | The same app for the Homebrew Launcher, if you don't want to install a CIA. |
 
 ### 🛠️ Install
+**Fastest:** on your 3DS open **FBI** → **Remote Install** → **Scan QR Code** and scan this. It always installs the newest version.
+
+<p align="center"><img src="https://raw.githubusercontent.com/lieonoath/waveline/main/docs/images/fbi-qr.png" alt="QR code for FBI Remote Install" width="220"></p>
+
+**Or from the SD card:**
 1. Download **`Waveline.cia`** below.
 2. Copy it to `SD:/cias/` on your 3DS SD card.
 3. Open **FBI** → *SD* → *cias* → `Waveline.cia` → **Install and delete CIA**. (Updating? Install over the old version; your login is kept.)

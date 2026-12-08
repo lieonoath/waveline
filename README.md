@@ -36,7 +36,10 @@
 
 ## 🚀 Get started
 
-1. **Install**: download `Waveline.cia` from [Releases](../../releases) and install it with **FBI**.
+1. **Install**: in **FBI** choose **Remote Install → Scan QR Code** and scan the code below (the 3DS needs Wi-Fi). Or download `Waveline.cia` from [Releases](../../releases) and install it with FBI from the SD card.
+
+   <p align="center"><img src="docs/images/fbi-qr.png" alt="QR code for FBI Remote Install of the latest Waveline.cia" width="220"></p>
+
 2. **Create a free Spotify app** (one time) at the [developer dashboard](https://developer.spotify.com/dashboard). Add the Redirect URI `https://waveline3ds.github.io/`, tick **Web API**, and add your account under **User Management**.
 3. **Sign in with your phone**: in Waveline choose **Sign in with phone**, type the address it shows (like `192.168.1.23`) into your phone's browser, log in on Spotify, then tap **Send to my 3DS**. No PC, no QR codes, no camera.
 
