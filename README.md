@@ -40,7 +40,7 @@
 2. **Create a free Spotify app** (one time) at the [developer dashboard](https://developer.spotify.com/dashboard). Add the Redirect URI `https://waveline3ds.github.io/`, tick **Web API**, and add your account under **User Management**.
 3. **Sign in with your phone**: in Waveline choose **Sign in with phone**, type the address it shows (like `192.168.1.23`) into your phone's browser, log in on Spotify, then tap **Send to my 3DS**. No PC, no QR codes, no camera.
 
-<p align="center"><img src="docs/images/phone-signin.png" alt="Phone sign-in pages" width="560"></p>
+<p align="center"><img src="docs/images/phone-signin.gif" alt="Signing in with a phone: type the address the 3DS shows, log in on Spotify, tap Send to my 3DS" width="400"></p>
 
 The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
 

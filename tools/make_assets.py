@@ -127,12 +127,6 @@ def make_jingle(path):
         w.writeframes(struct.pack("<%dh" % len(samples), *samples))
 
 
-def make_windows_ico(path):
-    sizes = [16, 24, 32, 48, 64, 128, 256]
-    em = emblem(256)
-    em.save(path, sizes=[(s, s) for s in sizes])
-
-
 def make_png_preview(path):
     emblem(256).save(path)
 
@@ -143,5 +137,4 @@ if __name__ == "__main__":
     make_banner(os.path.join(ROOT, "assets", "banner.png"))
     make_jingle(os.path.join(ROOT, "assets", "banner.wav"))
     make_png_preview(os.path.join(ROOT, "assets", "icons", "emblem-256.png"))
-    make_windows_ico(os.path.join(ROOT, "windows-setup", "src", "app.ico"))
     print("assets generated")
