@@ -63,7 +63,7 @@ The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
 
 **On the Now Playing screen:** D-pad ◀ ▶ seeks 10 seconds, ▲ ▼ changes the volume.
 
-**Touch screen:** tap to open, drag to scroll, and **hold** a song, album or playlist for more actions (add to queue, go to album, go to artist, song info). On the lyrics screen, tap a line to jump to that part of the song.
+**Touch screen:** tap to open, drag to scroll, and **hold** a song, album or playlist for more actions (play, add to queue, go to album, go to artist, song info). On the lyrics screen, tap a line to jump to that part of the song.
 
 Every button can be changed in **Settings → Button controls**.
 
