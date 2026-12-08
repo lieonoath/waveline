@@ -16,7 +16,7 @@ namespace app {
 // ---- screens & overlays ---------------------------------------------------------------
 class Screen {
 public:
-    virtual ~Screen() = default;
+    virtual ~Screen() { *alive_ = false; }
     virtual const char* id() const = 0;
     virtual void onEnter() {}
     virtual void onResume() {}                    // became top of stack again
@@ -27,6 +27,11 @@ public:
     virtual bool fastPolling() const { return false; }  // poll playback more often
     virtual bool handlesSearchKey() const { return false; }
     virtual bool handlesLyricsKey() const { return false; }
+
+protected:
+    // Network replies can arrive after the screen was closed. Capture alive_ in
+    // net::postToMain callbacks and return early when it is false.
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 class Overlay {
@@ -124,7 +129,14 @@ public:
     void closeScreens();
     bool isTop(const char* id) const;
     void openOverlay(std::unique_ptr<Overlay> o);
-    void closeOverlays() { overlays_.clear(); }
+    // Closed overlays are kept alive until the next frame: an overlay often closes all
+    // overlays from inside its own callback (e.g. "Sign in again?" -> openSignIn), and
+    // freeing it there would destroy the code that is still running.
+    void closeOverlays()
+    {
+        for (auto& o : overlays_) overlayGraveyard_.push_back(std::move(o));
+        overlays_.clear();
+    }
 
     void toast(const std::string& msg, ToastKind kind = ToastKind::Info);
     void apiError(const spotify::ApiError& e);    // friendly toast + recovery actions
@@ -165,6 +177,7 @@ private:
     std::vector<std::unique_ptr<Screen>> stack_;
     std::vector<std::unique_ptr<Screen>> graveyard_;   // popped screens, freed next frame
     std::vector<std::unique_ptr<Overlay>> overlays_;
+    std::vector<std::unique_ptr<Overlay>> overlayGraveyard_;   // closed overlays, freed next frame
     struct Toast { std::string text; ToastKind kind; float age; };
     std::vector<Toast> toasts_;
     float transition_ = 1.0f;     // 0 -> 1 slide-in progress

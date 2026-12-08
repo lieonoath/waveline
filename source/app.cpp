@@ -389,6 +389,8 @@ void App::replace(std::unique_ptr<Screen> s)
 
 void App::closeScreens()
 {
+    overlays_.clear();
+    overlayGraveyard_.clear();
     while (!stack_.empty()) stack_.pop_back();   // newest first
     graveyard_.clear();
 }
@@ -510,6 +512,7 @@ void App::refreshRecent(bool cacheFirst)
 void App::update(input::State& in, float dt)
 {
     graveyard_.clear();
+    overlayGraveyard_.clear();
     ui::tickTheme(dt);
     if (transition_ < 1) transition_ = fminf(1, transition_ + dt * (Settings::get().animations ? 5.5f : 100.f));
     for (auto& t : toasts_) t.age += dt;
@@ -534,8 +537,9 @@ void App::update(input::State& in, float dt)
         bool modal = o->modal();
         if (!keep) {
             // overlays may have opened another overlay; remove this one specifically
+            // (it may already be gone if its callback closed all overlays)
             for (auto it = overlays_.begin(); it != overlays_.end(); ++it)
-                if (it->get() == o) { overlays_.erase(it); break; }
+                if (it->get() == o) { overlayGraveyard_.push_back(std::move(*it)); overlays_.erase(it); break; }
         }
         if (modal) in.consumed = true;
     }
@@ -618,7 +622,9 @@ void App::draw()
         ui::popOffset();
         if (transition_ < 1) ui::rect(0, 0, ui::BOT_W, ui::SCREEN_H, ui::withAlpha(ui::theme().bg, (1 - e) * 0.6f));
     }
-    for (auto& o : overlays_) {
+    // By index: an overlay's button may open or close overlays while it is drawn.
+    for (size_t i = 0; i < overlays_.size(); i++) {
+        Overlay* o = overlays_[i].get();
         if (o->modal()) ui::rect(0, 0, ui::BOT_W, ui::SCREEN_H, ui::rgba(0, 0, 0, 120));
         o->drawBottom();
     }

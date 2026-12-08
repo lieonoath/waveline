@@ -269,11 +269,12 @@ private:
         // One request fills the first page of every tab.
         int gen = gen_;
         for (auto& c : cats_) c.loading = true;
-        net::submit(net::Lane::Content, [this, t, gen] {
+        net::submit(net::Lane::Content, [this, alive = alive_, t, gen] {
             SearchResults r;
             ApiError e;
             bool ok = api::search(t, api::kTracks | api::kArtists | api::kAlbums | api::kPlaylists, 0, r, e);
-            net::postToMain([this, r, e, ok, gen] {
+            net::postToMain([this, alive, r, e, ok, gen] {
+                if (!*alive) return;
                 if (gen != gen_) return;
                 for (int i = 0; i < CatCount; i++) applyPage(i, r, e, ok, 0);
             });
@@ -288,11 +289,12 @@ private:
         c.error = ApiError();
         int gen = gen_, offset = c.nextOffset;
         std::string q = query_;
-        net::submit(net::Lane::Content, [this, q, gen, offset, cat] {
+        net::submit(net::Lane::Content, [this, alive = alive_, q, gen, offset, cat] {
             SearchResults r;
             ApiError e;
             bool ok = api::search(q, kTypeFor[cat], offset, r, e);
-            net::postToMain([this, r, e, ok, gen, cat, offset] {
+            net::postToMain([this, alive, r, e, ok, gen, cat, offset] {
+                if (!*alive) return;
                 if (gen != gen_) return;
                 applyPage(cat, r, e, ok, offset);
             });

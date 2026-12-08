@@ -195,7 +195,7 @@ private:
         loading_[tab] = true;
         error_[tab] = ApiError();
         int gen = ++gen_[tab];
-        net::submit(net::Lane::Content, [this, tab, gen, cacheFirst] {
+        net::submit(net::Lane::Content, [this, alive = alive_, tab, gen, cacheFirst] {
             for (int pass = cacheFirst ? 0 : 1; pass < 2; pass++) {
                 bool cacheOnly = pass == 0;
                 ApiError e;
@@ -207,7 +207,8 @@ private:
                         : tab == TabAlbums ? api::savedAlbums(0, al, pg, e, cacheOnly)
                         : api::followedArtists("", ar, pg, e, cacheOnly);
                 if (cacheOnly && !ok) continue;
-                net::postToMain([this, tab, gen, ok, e, pg, pl, al, ar, cacheOnly] {
+                net::postToMain([this, alive, tab, gen, ok, e, pg, pl, al, ar, cacheOnly] {
+                    if (!*alive) return;
                     if (gen != gen_[tab]) return;
                     if (!cacheOnly) loading_[tab] = false;
                     if (!ok) { error_[tab] = e; return; }
@@ -229,7 +230,7 @@ private:
         int gen = gen_[tab];
         api::Page cur = page_[tab];
         int offset = tab == TabPlaylists ? (int)playlists_.size() : (int)albums_.size();
-        net::submit(net::Lane::Content, [this, tab, gen, cur, offset] {
+        net::submit(net::Lane::Content, [this, alive = alive_, tab, gen, cur, offset] {
             ApiError e;
             api::Page pg;
             std::vector<Playlist> pl;
@@ -238,7 +239,8 @@ private:
             bool ok = tab == TabPlaylists ? api::myPlaylists(offset, pl, pg, e)
                     : tab == TabAlbums ? api::savedAlbums(offset, al, pg, e)
                     : api::followedArtists(cur.nextCursor, ar, pg, e);
-            net::postToMain([this, tab, gen, ok, e, pg, pl, al, ar] {
+            net::postToMain([this, alive, tab, gen, ok, e, pg, pl, al, ar] {
+                if (!*alive) return;
                 if (gen != gen_[tab]) return;
                 loading_[tab] = false;
                 if (!ok) { error_[tab] = e; page_[tab].nextOffset = -1; return; }
@@ -496,28 +498,29 @@ private:
     }
 
     // Fetch one page for the collection kind (worker thread).
-    bool fetchPage(int offset, std::vector<Track>& out, api::Page& pg, ApiError& e, Album& albumMeta,
-                   std::vector<Album>& albumsOut, Artist& artistMeta)
+    // Runs on a worker thread: uses only its arguments, never the screen.
+    static bool fetchPage(Kind kind, const std::string& cid, int offset, std::vector<Track>& out, api::Page& pg,
+                          ApiError& e, Album& albumMeta, std::vector<Album>& albumsOut, Artist& artistMeta)
     {
-        switch (kind_) {
-        case Kind::Playlist: return api::playlistItems(cid_, offset, out, pg, e);
+        switch (kind) {
+        case Kind::Playlist: return api::playlistItems(cid, offset, out, pg, e);
         case Kind::Liked: return api::likedTracks(offset, out, pg, e, false);
         case Kind::Album:
             if (offset == 0) {
-                if (!api::album(cid_, albumMeta, out, e)) return false;
+                if (!api::album(cid, albumMeta, out, e)) return false;
                 pg.total = albumMeta.totalTracks;
                 pg.nextOffset = (int)out.size() < albumMeta.totalTracks ? (int)out.size() : -1;
                 return true;
             }
-            return api::albumTracks(cid_, offset, albumMeta, out, pg, e);
+            return api::albumTracks(cid, offset, albumMeta, out, pg, e);
         case Kind::Artist: {
             if (offset == 0) {
-                if (!api::artist(cid_, artistMeta, e)) return false;
+                if (!api::artist(cid, artistMeta, e)) return false;
                 ApiError e2;
                 api::artistPopular(artistMeta, out, e2);
             }
             api::Page ap;
-            bool ok = api::artistAlbums(cid_, (int)albumsOut.size() + offset, albumsOut, ap, e);
+            bool ok = api::artistAlbums(cid, (int)albumsOut.size() + offset, albumsOut, ap, e);
             pg.total = -1;
             pg.nextOffset = -1;   // one page of discography keeps it light
             return ok || offset == 0;
@@ -531,15 +534,16 @@ private:
         loading_ = true;
         int gen = ++gen_;
         Kind k = kind_;
-        net::submit(net::Lane::Content, [this, gen, k] {
+        net::submit(net::Lane::Content, [this, alive = alive_, gen, k, cid = cid_] {
             std::vector<Track> tr;
             std::vector<Album> al;
             api::Page pg;
             ApiError e;
             Album meta;
             Artist artistMeta;
-            bool ok = fetchPage(0, tr, pg, e, meta, al, artistMeta);
-            net::postToMain([this, gen, ok, tr, al, pg, e, meta, artistMeta, k] {
+            bool ok = fetchPage(k, cid, 0, tr, pg, e, meta, al, artistMeta);
+            net::postToMain([this, alive, gen, ok, tr, al, pg, e, meta, artistMeta, k] {
+                if (!*alive) return;
                 if (gen != gen_) return;
                 loading_ = false;
                 if (!ok) { error_ = e; dirty_ = true; return; }
@@ -573,15 +577,16 @@ private:
         loading_ = true;
         int gen = gen_, offset = page_.nextOffset;
         Album meta = albumMeta_;
-        net::submit(net::Lane::Content, [this, gen, offset, meta] {
+        net::submit(net::Lane::Content, [this, alive = alive_, gen, offset, meta, k = kind_, cid = cid_] {
             std::vector<Track> tr;
             std::vector<Album> al;
             api::Page pg;
             ApiError e;
             Album m = meta;
             Artist am;
-            bool ok = fetchPage(offset, tr, pg, e, m, al, am);
-            net::postToMain([this, gen, ok, tr, pg, e] {
+            bool ok = fetchPage(k, cid, offset, tr, pg, e, m, al, am);
+            net::postToMain([this, alive, gen, ok, tr, pg, e] {
+                if (!*alive) return;
                 if (gen != gen_) return;
                 loading_ = false;
                 if (!ok) { error_ = e; return; }
@@ -599,7 +604,7 @@ private:
         loading_ = true;
         int gen = gen_, offset = page_.nextOffset;
         Album meta = albumMeta_;
-        net::submit(net::Lane::Content, [this, gen, offset, meta] {
+        net::submit(net::Lane::Content, [this, alive = alive_, gen, offset, meta, k = kind_, cid = cid_] {
             int off = offset;
             for (int pages = 0; off >= 0 && pages < 40; pages++) {
                 std::vector<Track> tr;
@@ -608,9 +613,10 @@ private:
                 ApiError e;
                 Album m = meta;
                 Artist am;
-                bool ok = fetchPage(off, tr, pg, e, m, al, am);
+                bool ok = fetchPage(k, cid, off, tr, pg, e, m, al, am);
                 bool last = !ok || pg.nextOffset < 0 || pages == 39;
-                net::postToMain([this, gen, ok, tr, pg, e, last] {
+                net::postToMain([this, alive, gen, ok, tr, pg, e, last] {
+                    if (!*alive) return;
                     if (gen != gen_) return;
                     if (!ok) error_ = e;
                     else { tracks_.insert(tracks_.end(), tr.begin(), tr.end()); page_ = pg; }

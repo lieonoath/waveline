@@ -203,10 +203,10 @@ private:
         startLink_.clear();
         mode_ = Mode::Working;
         status_ = "Signing in to Spotify\xE2\x80\xA6";
-        net::submit(net::Lane::Content, [this, s, cid, code]() mutable {
+        net::submit(net::Lane::Content, [this, alive = alive_, s, cid, code]() mutable {
             std::string e;
             bool ok = phone::complete(s, cid, code, e);
-            net::postToMain([this, ok, e] { finish(ok, e); });
+            net::postToMain([this, alive, ok, e] { if (!*alive) return;  finish(ok, e); });
         });
     }
 
@@ -219,11 +219,12 @@ private:
         }
         status_ = "Checking your Spotify account\xE2\x80\xA6";
         // Validate the credentials with a real API call before continuing.
-        net::submit(net::Lane::Content, [this] {
+        net::submit(net::Lane::Content, [this, alive = alive_] {
             User u;
             ApiError e;
             bool good = api::me(u, e);
-            net::postToMain([this, good, e, u] {
+            net::postToMain([this, alive, good, e, u] {
+                if (!*alive) return;
                 if (good || e.kind == ErrKind::Offline || e.kind == ErrKind::Timeout || e.kind == ErrKind::RateLimited) {
                     if (good) { App::get().user = u; App::get().userLoaded = true; Auth::get().setDisplayName(u.displayName); }
                     App::get().onSignedIn();
