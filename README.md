@@ -47,6 +47,26 @@
 
 The [install guide](docs/INSTALL.md) has every step plus troubleshooting.
 
+## 🎮 Controls
+
+| Button | What it does |
+|---|---|
+| **A** | Select / play |
+| **B** | Back |
+| **X** | Search |
+| **Y** | Lyrics |
+| **L / R** | Previous / next track |
+| **ZL / ZR** | Volume down / up (New 3DS and New 2DS XL) |
+| **START** | Quick menu (also has **Exit Waveline**) |
+| **SELECT** | Settings |
+| **D-pad / Circle Pad** | Move the selection |
+
+**On the Now Playing screen:** D-pad ◀ ▶ seeks 10 seconds, ▲ ▼ changes the volume.
+
+**Touch screen:** tap to open, drag to scroll, and **hold** a song, album or playlist for more actions (add to queue, go to album, go to artist, song info). On the lyrics screen, tap a line to jump to that part of the song.
+
+Every button can be changed in **Settings → Button controls**.
+
 ## 🧩 Everything it does
 
 * **Home**: greeting, account, connection indicator, mini player, recently played shelf, shortcuts.
