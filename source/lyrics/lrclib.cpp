@@ -321,8 +321,8 @@ bool buildWordTimings(std::vector<Line>& lines, int trackDurationMs)
         int dur;
         // Slow songs run at under half the usual pace, so only a gap far longer than the
         // words need counts as a break.
-        if (gap <= natural * 3 + 4000) dur = gap - std::min(250, gap / 10);   // sung right up to the next line
-        else dur = natural * 2 + 1500;                                         // a break follows
+        if (gap <= natural * 4 + 6000) dur = gap - std::min(250, gap / 10);   // sung right up to the next line
+        else dur = std::min(gap - 250, natural * 5 / 2 + 3000);                // a break follows: still hold long
         if (dur < 1) dur = 1;
         int paced = std::min(dur, natural);
         int spare = dur - paced;

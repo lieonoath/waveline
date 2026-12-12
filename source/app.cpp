@@ -60,11 +60,11 @@ void PlayerModel::update(bool fast)
     if (inFlight_ || now < nextPollMs_ || Auth::get().state() != AuthState::Ready) return;
     inFlight_ = true;
     unsigned gen = cmdGen_;
-    net::submit(net::Lane::Player, [this, gen] {
+    net::submit(net::Lane::Player, [this, gen, fast] {
         PlaybackState s;
         ApiError e;
         bool ok = api::playback(s, e);
-        net::postToMain([this, gen, s, e, ok] {
+        net::postToMain([this, gen, s, e, ok, fast] {
             inFlight_ = false;
             uint64_t now2 = util::nowMs();
             int interval;
@@ -91,13 +91,13 @@ void PlayerModel::update(bool fast)
                     if (volumeShown >= 0 && util::nowMs() > volumeHudUntil) volumeShown = -1;
                     if (changed) onTrackChanged();
                 }
-                interval = !st.hasPlayback ? 6000 : st.isPlaying ? 3000 : 5000;
+                // The lyrics and now-playing screens check every second, so a pause or
+                // seek made on another device shows up (and the lyrics stop) almost at once.
+                interval = !st.hasPlayback ? 6000 : st.isPlaying ? (fast ? 1000 : 3000) : (fast ? 1500 : 5000);
             }
             nextPollMs_ = now2 + (uint64_t)interval;
         });
     }, "poll");
-    // Screens that show live progress keep it tight.
-    (void)fast;
 }
 
 void PlayerModel::onTrackChanged()

@@ -153,7 +153,7 @@ static void testLrc()
     std::vector<lyrics::Line> gap;
     CHECK(lyrics::parseLrc("[00:01.00]short line\n[00:30.00]next\n", gap));
     CHECK(!lyrics::buildWordTimings(gap, 40000));
-    CHECK(gap[0].words.back().endMs - 1000 < 3000);
+    CHECK(gap[0].words.back().endMs - 1000 < 6000);
     // Tags in text that aren't timestamps stay as text.
     std::vector<lyrics::Line> lt;
     CHECK(lyrics::parseLrc("[00:01.00]a <b> c\n[00:02.00]d\n", lt) && lt[0].text == "a <b> c" && !lt[0].wordTimed);
