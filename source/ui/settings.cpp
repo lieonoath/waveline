@@ -234,6 +234,10 @@ private:
             section("DISPLAY");
             row(Icon::Lyrics, "Text size", [&s] { return std::string(s.lyricsSize == 0 ? "Small" : s.lyricsSize == 1 ? "Medium" : "Large"); },
                 [&s] { s.lyricsSize = (s.lyricsSize + 1) % 3; s.save(); });
+            row(Icon::Lyrics, "Style", [&s] { return std::string(s.lyricsWordSync ? "Word by word" : "Line by line"); },
+                [&s] { s.lyricsWordSync = !s.lyricsWordSync; s.save(); });
+            row(Icon::Lyrics, "Font", [&s] { return std::string(s.lyricsBoldFont ? "Bold" : "Classic"); },
+                [&s] { s.lyricsBoldFont = !s.lyricsBoldFont; s.save(); });
             toggleRow(Icon::Filter, "Dim lines already sung", &s.lyricsDimPast);
             row(Icon::Clock, "Timing offset", [&s] { return util::printf("%+.1f s", s.lyricsOffsetMs / 1000.0); },
                 [&s] { s.lyricsOffsetMs += 250; if (s.lyricsOffsetMs > 2000) s.lyricsOffsetMs = -2000; s.save(); });

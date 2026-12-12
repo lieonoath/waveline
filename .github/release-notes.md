@@ -4,6 +4,12 @@
 
 A Spotify Connect remote for your Nintendo 3DS: now playing, synced lyrics, search, your library, the queue and devices.
 
+### ✨ What's new in 1.0.1
+* **Sing-along lyrics:** each word fills in as it's sung, and held notes sweep slowly across the word.
+* **Waiting dots** during intros and instrumental breaks, filling in until the singing starts again.
+* **Bold lyrics font** (Inter Display), a little larger than before.
+* **Settings → Lyrics:** switch between *Word by word* and *Line by line*, and between the *Bold* and *Classic* font.
+
 ### 📥 Downloads
 | File | What it's for |
 |---|---|

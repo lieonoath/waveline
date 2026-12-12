@@ -30,6 +30,8 @@ void Settings::load()
     lyricsPrefetch = util::jbool(o, "lyrics_prefetch", lyricsPrefetch);
     lyricsOffsetMs = (int)util::jint(o, "lyrics_offset_ms", lyricsOffsetMs);
     lyricsDimPast = util::jbool(o, "lyrics_dim_past", lyricsDimPast);
+    lyricsWordSync = util::jbool(o, "lyrics_word_sync", lyricsWordSync);
+    lyricsBoldFont = util::jbool(o, "lyrics_bold_font", lyricsBoldFont);
     lastDeviceId = util::jstr(o, "last_device_id");
     volumeStep = (int)util::jint(o, "volume_step", volumeStep);
     keymap = util::jstr(o, "keymap");
@@ -51,6 +53,8 @@ void Settings::save() const
     json_object_object_add(o, "lyrics_prefetch", json_object_new_boolean(lyricsPrefetch));
     json_object_object_add(o, "lyrics_offset_ms", json_object_new_int(lyricsOffsetMs));
     json_object_object_add(o, "lyrics_dim_past", json_object_new_boolean(lyricsDimPast));
+    json_object_object_add(o, "lyrics_word_sync", json_object_new_boolean(lyricsWordSync));
+    json_object_object_add(o, "lyrics_bold_font", json_object_new_boolean(lyricsBoldFont));
     json_object_object_add(o, "last_device_id", json_object_new_string(lastDeviceId.c_str()));
     json_object_object_add(o, "volume_step", json_object_new_int(volumeStep));
     json_object_object_add(o, "keymap", json_object_new_string(keymap.c_str()));

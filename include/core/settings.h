@@ -17,6 +17,8 @@ struct Settings {
     bool lyricsPrefetch = true;   // fetch lyrics when a track starts
     int  lyricsOffsetMs = 0;      // + shows lines later
     bool lyricsDimPast = true;
+    bool lyricsWordSync = true;   // light up each word as it's sung (else whole lines)
+    bool lyricsBoldFont = true;   // Inter Display Bold for the big lyrics view
     // Playback
     std::string lastDeviceId;     // used to auto-resume when nothing is active
     int  volumeStep = 5;

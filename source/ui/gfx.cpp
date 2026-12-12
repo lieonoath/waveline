@@ -25,6 +25,15 @@ std::unordered_map<std::string, float> g_widthCache;
 std::unordered_map<std::string, std::string> g_ellipsisCache;
 std::unordered_map<std::string, std::vector<std::string>> g_wrapCache;
 
+// Lyrics font (Inter Display Bold, Latin only). While active, every text call uses it, scaled
+// so its line height matches the system font: callers keep the same sizes.
+C2D_Font g_lyricsFont = nullptr;
+C2D_Font g_font = nullptr;      // active font; nullptr = system font
+float g_fontFix = 1.f;
+std::unordered_map<std::string, bool> g_coverCache;
+
+inline std::string fontKey() { return g_font ? "F|" : ""; }
+
 Theme g_theme;
 uint32_t g_tint = 0, g_tintTarget = 0;
 
@@ -33,22 +42,23 @@ const float kScales[] = {0.40f, 0.46f, 0.53f, 0.62f, 0.78f, 1.0f};
 float measure(const std::string& s, float scale)
 {
     if (s.empty()) return 0;
-    std::string key = std::to_string((int)(scale * 1000)) + "|" + s;
+    std::string key = fontKey() + std::to_string((int)(scale * 1000)) + "|" + s;
     auto it = g_widthCache.find(key);
     if (it != g_widthCache.end()) return it->second;
     if (g_widthCache.size() > 3000) g_widthCache.clear();
     C2D_TextBufClear(g_measureBuf);
     C2D_Text t;
-    C2D_TextFontParse(&t, nullptr, g_measureBuf, s.c_str());
+    C2D_TextFontParse(&t, g_font, g_measureBuf, s.c_str());
     float w = 0, h = 0;
-    C2D_TextGetDimensions(&t, scale, scale, &w, &h);
+    float sc = g_font ? scale * g_fontFix : scale;
+    C2D_TextGetDimensions(&t, sc, sc, &w, &h);
     g_widthCache[key] = w;
     return w;
 }
 
 const std::string& ellipsize(const std::string& s, float scale, float maxW)
 {
-    std::string key = std::to_string((int)(scale * 1000)) + "|" + std::to_string((int)maxW) + "|" + s;
+    std::string key = fontKey() + std::to_string((int)(scale * 1000)) + "|" + std::to_string((int)maxW) + "|" + s;
     auto it = g_ellipsisCache.find(key);
     if (it != g_ellipsisCache.end()) return it->second;
     if (g_ellipsisCache.size() > 2000) g_ellipsisCache.clear();
@@ -157,9 +167,10 @@ float textScaled(const std::string& s, float x, float y, float scale, uint32_t c
     if (align == Center) x -= w / 2;
     else if (align == Right) x -= w;
     C2D_Text t;
-    C2D_TextFontParse(&t, nullptr, g_textBuf, str.c_str());
+    C2D_TextFontParse(&t, g_font, g_textBuf, str.c_str());
     C2D_TextOptimize(&t);
-    C2D_DrawText(&t, C2D_WithColor, x, y, Z, scale, scale, color);
+    float sc = g_font ? scale * g_fontFix : scale;
+    C2D_DrawText(&t, C2D_WithColor, x, y, Z, sc, sc, color);
     return w;
 }
 
@@ -171,9 +182,34 @@ float text(const std::string& s, float x, float y, TextSize size, uint32_t color
 float textWidth(const std::string& s, TextSize size) { return measure(s, kScales[(int)size]); }
 float textWidthScaled(const std::string& s, float scale) { return measure(s, scale); }
 
+bool lyricsFontCovers(const std::string& s)
+{
+    if (!g_lyricsFont) return false;
+    auto it = g_coverCache.find(s);
+    if (it != g_coverCache.end()) return it->second;
+    if (g_coverCache.size() > 1000) g_coverCache.clear();
+    int missing = C2D_FontGetInfo(g_lyricsFont)->alterCharIndex;
+    bool ok = true;
+    for (size_t i = 0; i < s.size() && ok;) {
+        size_t n = util::utf8Next(s, i);
+        // decode one UTF-8 code point
+        unsigned char c = (unsigned char)s[i];
+        uint32_t cp = c;
+        int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+        if (extra) cp = c & (0x3F >> extra);
+        for (int k = 1; k <= extra && i + k < s.size(); k++) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
+        if (cp != ' ' && C2D_FontGlyphIndexFromCodePoint(g_lyricsFont, cp) == missing) ok = false;
+        i = n;
+    }
+    return g_coverCache[s] = ok;
+}
+
+LyricsFont::LyricsFont(bool on) : prev_(g_font) { g_font = on && g_lyricsFont ? g_lyricsFont : nullptr; }
+LyricsFont::~LyricsFont() { g_font = prev_; }
+
 const std::vector<std::string>& wrap(const std::string& s, float scale, float maxW, int maxLines)
 {
-    std::string key = std::to_string((int)(scale * 1000)) + "|" + std::to_string((int)maxW) + "|" +
+    std::string key = fontKey() + std::to_string((int)(scale * 1000)) + "|" + std::to_string((int)maxW) + "|" +
                       std::to_string(maxLines) + "|" + s;
     auto it = g_wrapCache.find(key);
     if (it != g_wrapCache.end()) return it->second;
@@ -585,6 +621,8 @@ bool init()
     g_measureBuf = C2D_TextBufNew(1024);
     g_startMs = util::nowMs();
     applyAccent(0);
+    g_lyricsFont = C2D_FontLoad("romfs:/fonts/lyrics.bcfnt");   // optional: system font if missing
+    if (g_lyricsFont) g_fontFix = fontGetInfo(nullptr)->lineFeed / (float)C2D_FontGetInfo(g_lyricsFont)->lineFeed;
     return g_top && g_bot && g_textBuf && g_measureBuf;
 }
 
@@ -592,6 +630,7 @@ void exit()
 {
     if (g_textBuf) C2D_TextBufDelete(g_textBuf);
     if (g_measureBuf) C2D_TextBufDelete(g_measureBuf);
+    if (g_lyricsFont) C2D_FontFree(g_lyricsFont);
     C2D_Fini();
     C3D_Fini();
 }

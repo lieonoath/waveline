@@ -50,6 +50,19 @@ float textScaled(const std::string& s, float x, float y, float scale, uint32_t c
                  float maxW = 0);
 float textWidth(const std::string& s, TextSize size);
 float textWidthScaled(const std::string& s, float scale);
+// The bold lyrics font. While a LyricsFont is alive (and `on`), all text calls draw and
+// measure with it at the same sizes as the system font. It holds Latin letters only, so
+// check lyricsFontCovers() first: other scripts stay on the system font.
+bool lyricsFontCovers(const std::string& s);
+struct LyricsFont {
+    explicit LyricsFont(bool on);
+    ~LyricsFont();
+    LyricsFont(const LyricsFont&) = delete;
+    LyricsFont& operator=(const LyricsFont&) = delete;
+private:
+    C2D_Font prev_;
+};
+
 // Word-wrap into at most maxLines lines; returns the lines (cached).
 const std::vector<std::string>& wrap(const std::string& s, float scale, float maxW, int maxLines = 0);
 

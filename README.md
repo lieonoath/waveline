@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | 🎵 **Now Playing** | Big artwork, colours that follow the album art, drag-to-seek, shuffle, repeat, like, volume |
-| 🎤 **Synced lyrics** | Karaoke-style lines from [LRCLIB](https://lrclib.net), tap a line to jump there, timing offset |
+| 🎤 **Sing-along lyrics** | Each word fills in as it's sung, like Apple Music; held notes sweep slowly across the word, in a bold modern font. Breaks show animated waiting dots. Prefer the classic look? Switch to line-by-line and the system font in Settings. Lyrics come from [LRCLIB](https://lrclib.net); tap a line to jump there, timing offset |
 | 🔍 **Search** | Songs, artists, albums and playlists, with history and suggestions |
 | 📚 **Library** | Playlists, Liked Songs, albums, artists, recently played, with filters and an offline cache |
 | 📡 **Spotify Connect** | Pick a device, transfer playback, ZL/ZR volume |
@@ -71,7 +71,7 @@ Every button can be changed in **Settings → Button controls**.
 
 * **Home**: greeting, account, connection indicator, mini player, recently played shelf, shortcuts.
 * **Now Playing**: hero artwork with an artwork-tinted background, seek bar, transport, shuffle, repeat, like, volume, devices and queue.
-* **Lyrics**: synced view on the top screen; a bottom-screen list with manual scroll, tap-to-seek, a FOLLOW button, timing offset and a plain-text fallback. Results are cached.
+* **Lyrics**: synced view on the top screen in a bold font, with the current line lighting up word by word (exact word timing when LRCLIB has it, otherwise estimated from the line timing). Settings → Lyrics switches between *Word by word* and *Line by line*, and between the *Bold* and *Classic* font; a bottom-screen list with manual scroll, tap-to-seek, a FOLLOW button, timing offset and a plain-text fallback. Results are cached.
 * **Search**: tabs with paging, history, suggestions and a result cache. Each result can be played, queued, or opened as album, artist or info.
 * **Library**: playlists, Liked Songs, albums, artists, recently played, filter, refresh, SD cache for instant start, plus album, playlist and artist pages.
 * **Connect**: device list, transfer playback, volume HUD, automatic recovery when no device is active.

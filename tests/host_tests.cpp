@@ -53,6 +53,34 @@ static void testUtil()
     CHECK(util::containsCI("Hello World", "WORLD"));
 }
 
+static void testBreaks()
+{
+    // Odd spaces become plain spaces; invisible characters go.
+    CHECK(lyrics::normalizeText("Alpha\xC2\xA0" "beta\xE2\x80\x85" "gamma") == "Alpha beta gamma");
+    CHECK(lyrics::normalizeText("\xEF\xBB\xBF" "Del\xE2\x80\x8B" "ta\r") == "Delta");
+    CHECK(lyrics::normalizeText("Caf\xC3\xA9") == "Caf\xC3\xA9");
+
+    std::vector<lyrics::Line> lines;
+    CHECK(lyrics::parseLrc("[00:06.00]<00:06.00>Alpha <00:07.00>beta <00:08.00>\n"
+                           "[00:09.00]<00:09.00>Gamma <00:10.00>\n"
+                           "[00:20.00]<00:20.00>Delta <00:21.00>\n"
+                           "[00:22.00]\n"
+                           "[00:30.00]<00:30.00>Echo <00:31.00>\n", lines));
+    lyrics::buildWordTimings(lines, 40000);
+    lyrics::Break b;
+    CHECK(lyrics::findBreak(lines, 1000, b) && b.after == -1 && b.startMs == 0 && b.endMs == 6000);  // intro
+    CHECK(!lyrics::findBreak(lines, 6500, b));                    // singing
+    CHECK(!lyrics::findBreak(lines, 8500, b));                    // short pause: no dots
+    CHECK(lyrics::findBreak(lines, 12000, b) && b.after == 1 && b.startMs == 10000 && b.endMs == 20000);
+    CHECK(!lyrics::findBreak(lines, 9500, b));                    // still singing Gamma
+    CHECK(lyrics::findBreak(lines, 25000, b) && b.after == 3 && b.startMs == 22000 && b.endMs == 30000);  // blank line
+    CHECK(!lyrics::findBreak(lines, 35000, b));                   // after the last line: no dots
+    // Estimated word timings get slack before the dots start.
+    CHECK(lyrics::parseLrc("[00:01.00]Foxtrot golf\n[00:20.00]Hotel\n", lines));
+    lyrics::buildWordTimings(lines, 30000);
+    CHECK(lyrics::findBreak(lines, 10000, b) && b.after == 0 && b.startMs == lines[0].words.back().endMs + 1500);
+}
+
 static void testLrc()
 {
     // Synthetic LRC (placeholder text) covering the syntax variants we accept.
@@ -84,6 +112,43 @@ static void testLrc()
     CHECK(plain.size() == 3 && plain[0].text == "first" && plain[2].text == "second");
     CHECK(lyrics::simplifyTitle("Song - Remastered 2011") == "Song");
     CHECK(lyrics::simplifyTitle("Song (feat. Someone)") == "Song");
+
+    // Word timings: real ones from enhanced LRC (made-up test words, not song lyrics).
+    std::vector<lyrics::Line> w;
+    CHECK(lyrics::parseLrc("[00:10.00]<00:10.00>Alpha <00:10.50>beta <00:11.20>gamma <00:12.00>\n"
+                           "[00:13.00]<00:13.00>Syl<00:13.30>la<00:13.60>ble <00:14.00>end\n"
+                           "[00:20.00][00:40.00]<00:20.00>Echo <00:20.40>echo\n"
+                           "[00:50.00]plain words here\n", w));
+    CHECK(w.size() == 5);
+    CHECK(w[0].text == "Alpha beta gamma" && w[0].wordTimed && w[0].words.size() == 3);
+    CHECK(w[0].words[1].text == "beta" && w[0].words[1].startMs == 10500 && w[0].words[1].endMs == 11200);
+    CHECK(w[0].words[2].endMs == 12000);
+    CHECK(w[1].text == "Syllable end" && w[1].words.size() == 2);   // syllables joined into one word
+    CHECK(w[1].words[0].text == "Syllable" && w[1].words[0].startMs == 13000 && w[1].words[0].endMs == 14000);
+    CHECK(w[2].words[0].startMs == 20000 && w[3].timeMs == 40000 && w[3].words[0].startMs == 40000 &&
+          w[3].words[1].startMs == 40400);                          // repeated line shifts its words
+    CHECK(!w[4].wordTimed && w[4].words.empty());
+    bool mostlyReal = lyrics::buildWordTimings(w, 60000);
+    CHECK(mostlyReal);
+    CHECK(w[3].words[1].endMs > w[3].words[1].startMs);             // last word without end tag gets one
+    // Estimated words: in order, start with the line, end before the next line.
+    const auto& est = w[4].words;
+    CHECK(est.size() == 3 && est[0].text == "plain" && est[0].startMs == 50000);
+    bool ordered = true;
+    for (size_t i = 0; i < est.size(); i++) {
+        if (est[i].endMs <= est[i].startMs) ordered = false;
+        if (i && est[i].startMs != est[i - 1].endMs) ordered = false;
+    }
+    CHECK(ordered && est.back().endMs <= 60000);
+    CHECK(est[1].endMs - est[1].startMs > est[0].endMs - est[0].startMs);   // longer word, more time
+    // A short line before a long instrumental break isn't stretched across the break.
+    std::vector<lyrics::Line> gap;
+    CHECK(lyrics::parseLrc("[00:01.00]short line\n[00:30.00]next\n", gap));
+    CHECK(!lyrics::buildWordTimings(gap, 40000));
+    CHECK(gap[0].words.back().endMs - 1000 < 3000);
+    // Tags in text that aren't timestamps stay as text.
+    std::vector<lyrics::Line> lt;
+    CHECK(lyrics::parseLrc("[00:01.00]a <b> c\n[00:02.00]d\n", lt) && lt[0].text == "a <b> c" && !lt[0].wordTimed);
 }
 
 static void testParsing()
@@ -398,6 +463,7 @@ int main(int argc, char** argv)
     net::httpGlobalInit();
     testUtil();
     testLrc();
+    testBreaks();
     testParsing();
     testCrypto();
     testAccountStore();

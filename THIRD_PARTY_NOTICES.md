@@ -11,6 +11,7 @@ Waveline is MIT-licensed (see `LICENSE`). It is built with, or includes, the fol
 | [json-c](https://github.com/json-c/json-c) | 3DS app (statically linked) | MIT | |
 | [libjpeg-turbo](https://libjpeg-turbo.org/) | 3DS app (statically linked) | IJG / BSD-3-Clause / zlib | This software is based in part on the work of the Independent JPEG Group. |
 | [zlib](https://zlib.net/) | 3DS app (statically linked) | zlib | |
+| [Inter](https://rsms.me/inter/) Display Bold by Rasmus Andersson | `romfs/fonts/lyrics.bcfnt` | SIL OFL 1.1 | Lyrics font; Latin subset converted with `tools/make_lyrics_font.sh`. License in `romfs/fonts/Inter-OFL.txt` |
 | Mozilla CA certificate store (subset) | `romfs/certs/cacert.pem` | MPL-2.0 | 40 root certificates; the source form is the Mozilla NSS `certdata.txt` |
 
 ## Services

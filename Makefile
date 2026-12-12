@@ -19,10 +19,10 @@
 APP_TITLE       := Waveline
 APP_DESCRIPTION := Spotify Connect remote with synced lyrics
 APP_AUTHOR      := Waveline contributors
-APP_VERSION     := 1.0.0
+APP_VERSION     := 1.0.1
 APP_VERSION_MAJOR := 1
 APP_VERSION_MINOR := 0
-APP_VERSION_MICRO := 0
+APP_VERSION_MICRO := 1
 APP_PRODUCT_CODE  := CTR-H-WVLN
 APP_UNIQUE_ID     := 0xF53D1
 
