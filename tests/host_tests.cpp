@@ -78,7 +78,7 @@ static void testBreaks()
     // Estimated word timings get slack before the dots start.
     CHECK(lyrics::parseLrc("[00:01.00]Foxtrot golf\n[00:20.00]Hotel\n", lines));
     lyrics::buildWordTimings(lines, 30000);
-    CHECK(lyrics::findBreak(lines, 10000, b) && b.after == 0 && b.startMs == lines[0].words.back().endMs + 1500);
+    CHECK(lyrics::findBreak(lines, 10000, b) && b.after == 0 && b.startMs == lines[0].words.back().endMs + 400);
 }
 
 static void testLrc()
@@ -140,7 +140,15 @@ static void testLrc()
         if (i && est[i].startMs != est[i - 1].endMs) ordered = false;
     }
     CHECK(ordered && est.back().endMs <= 60000);
-    CHECK(est[1].endMs - est[1].startMs > est[0].endMs - est[0].startMs);   // longer word, more time
+    CHECK(est[2].endMs - est[2].startMs > est[0].endMs - est[0].startMs);   // the last word is held
+    // A line followed closely by the next is sung right up to it, the last word held,
+    // and words with more syllables take longer.
+    std::vector<lyrics::Line> hold;
+    CHECK(lyrics::parseLrc("[00:10.00]Tango wonderful oh\n[00:16.00]Uniform\n", hold));
+    lyrics::buildWordTimings(hold, 30000);
+    const auto& hw = hold[0].words;
+    CHECK(hw.size() == 3 && hw[2].endMs == 16000 - 250 && hw[2].endMs - hw[2].startMs > 2000);
+    CHECK(hw[1].endMs - hw[1].startMs > hw[0].endMs - hw[0].startMs);       // won-der-ful vs tan-go
     // A short line before a long instrumental break isn't stretched across the break.
     std::vector<lyrics::Line> gap;
     CHECK(lyrics::parseLrc("[00:01.00]short line\n[00:30.00]next\n", gap));

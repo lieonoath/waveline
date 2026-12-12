@@ -15,8 +15,13 @@ static std::string devParam(const std::string& deviceId, char sep = '?')
 bool playback(PlaybackState& s, ApiError& err)
 {
     util::Json j;
+    uint64_t sent = util::nowMs();
     if (!call("GET", "/me/player?additional_types=track,episode", "", j, err, 8000)) return false;
-    parsePlayback(j.get(), s, util::nowMs());
+    uint64_t now = util::nowMs();
+    parsePlayback(j.get(), s, now);
+    // progress_ms is the position when Spotify answered, which is about halfway through the
+    // round trip, not when the reply finished arriving here.
+    s.sampledAtMs = sent + (now - sent) / 2;
     return true;
 }
 

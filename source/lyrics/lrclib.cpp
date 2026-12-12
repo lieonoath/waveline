@@ -8,6 +8,8 @@
 #include <json-c/json.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <cstdlib>
 #include <dirent.h>
 
@@ -264,6 +266,28 @@ bool parseLrc(const std::string& lrc, std::vector<Line>& out)
     return out.size() >= 2 && out.front().timeMs != out.back().timeMs;
 }
 
+// Rough syllable count for pacing: vowel groups in Latin words (a silent final e doesn't
+// count), and one per character for scripts like Chinese, Japanese or Korean.
+static int syllables(const std::string& w)
+{
+    int n = 0, letters = 0;
+    bool inVowel = false;
+    for (size_t i = 0; i < w.size();) {
+        unsigned char c = (unsigned char)w[i];
+        int len = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+        if (len >= 3) { n++; inVowel = false; letters++; i += len; continue; }  // CJK, kana, hangul...
+        bool vowel = len == 2 || strchr("aeiouyAEIOUY", c) != nullptr;          // accented letters are vowels
+        if (len == 2 || isalpha(c)) letters++;
+        if (vowel && !inVowel) n++;
+        inVowel = vowel;
+        i += len;
+    }
+    size_t L = w.size();
+    if (n > 1 && L >= 2 && (w[L - 1] == 'e' || w[L - 1] == 'E') && !strchr("aeiouyAEIOUY", w[L - 2])) n--;
+    if (n == 0) n = letters > 0 ? 1 : 0;
+    return std::max(1, n);
+}
+
 bool buildWordTimings(std::vector<Line>& lines, int trackDurationMs)
 {
     int real = 0, sung = 0;
@@ -284,23 +308,35 @@ bool buildWordTimings(std::vector<Line>& lines, int trackDurationMs)
         l.wordTimed = false;
         if (parts.empty()) continue;
         sung++;
-        // How long the line is sung: until the next line, but not into a long instrumental
-        // break (about 4 letters a second, never less than 0.9 s).
-        int letters = 0;
-        for (const auto& p : parts) letters += (int)p.size();
+        // No word timings: estimate them the way a line is usually sung. Words take time by
+        // syllable (about 0.28 s each); the line fills its whole slot up to the next line,
+        // and whatever time the words don't need goes mostly to the last word, which is the
+        // one singers hold. Only a long instrumental gap after the line is left out (that is
+        // where the waiting dots go).
+        std::vector<int> syl;
+        int sylTotal = 0;
+        for (const auto& p : parts) { syl.push_back(syllables(p)); sylTotal += syl.back(); }
         int gap = next - l.timeMs;
-        int estimate = std::max(900, letters * 95);
-        int dur = std::min(gap > 300 ? gap - 150 : gap, estimate);
-        if (dur < 200) dur = std::max(1, gap);
-        // Share it out by word length, with a little time for every word.
-        int total = 0;
-        for (const auto& p : parts) total += (int)p.size() + 2;
-        int acc = 0;
-        for (const auto& p : parts) {
-            int ws = l.timeMs + (int)((long long)dur * acc / total);
-            acc += (int)p.size() + 2;
-            int we = l.timeMs + (int)((long long)dur * acc / total);
-            l.words.push_back(Word{ws, we, p});
+        int natural = sylTotal * 280;
+        int dur;
+        // Slow songs run at under half the usual pace, so only a gap far longer than the
+        // words need counts as a break.
+        if (gap <= natural * 3 + 4000) dur = gap - std::min(250, gap / 10);   // sung right up to the next line
+        else dur = natural * 2 + 1500;                                         // a break follows
+        if (dur < 1) dur = 1;
+        int paced = std::min(dur, natural);
+        int spare = dur - paced;
+        // Weight of each word: its syllables; the spare time is shared 1/3 evenly, 2/3 to the last word.
+        std::vector<double> len(parts.size());
+        for (size_t k = 0; k < parts.size(); k++)
+            len[k] = (double)paced * syl[k] / sylTotal + spare / 3.0 * syl[k] / sylTotal;
+        len.back() += spare * 2.0 / 3.0;
+        double at = l.timeMs;
+        for (size_t k = 0; k < parts.size(); k++) {
+            int ws = (int)at;
+            at += len[k];
+            int we = k + 1 == parts.size() ? l.timeMs + dur : (int)at;
+            l.words.push_back(Word{ws, std::max(ws + 1, we), parts[k]});
         }
     }
     return sung > 0 && real * 2 >= sung;
@@ -347,7 +383,7 @@ bool findBreak(const std::vector<Line>& lines, int posMs, Break& out)
         if (l.text.empty()) startMs = l.timeMs;
         else if (l.words.empty()) startMs = l.timeMs + 4000;
         // Exact timings end where the singer stops; estimated ones get some slack.
-        else startMs = l.words.back().endMs + (l.wordTimed ? 0 : 1500);
+        else startMs = l.words.back().endMs + (l.wordTimed ? 0 : 400);
     }
     int endMs = lines[next].timeMs;
     if (endMs - startMs < kMinBreakMs || posMs < startMs || posMs >= endMs) return false;

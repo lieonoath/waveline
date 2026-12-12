@@ -22,7 +22,14 @@ void Screen::drawTop() { ui::nowPlayingTop(false); }
 // =================================================================================
 // PlayerModel
 // =================================================================================
-int PlayerModel::progress() const { return st.progressNow(util::nowMs()); }
+int PlayerModel::progress() const
+{
+    uint64_t now = util::nowMs();
+    int p = st.progressNow(now);
+    if (corrMs_ && st.isPlaying && now < corrAtMs_ + kCorrFadeMs)
+        p += (int)((int64_t)corrMs_ * (int64_t)(corrAtMs_ + kCorrFadeMs - now) / kCorrFadeMs);
+    return p < 0 ? 0 : p;
+}
 
 void PlayerModel::pollSoon(int ms)
 {
@@ -72,7 +79,15 @@ void PlayerModel::update(bool fast)
                 loaded = true;
                 if (gen == cmdGen_) {  // ignore results that raced with a command
                     bool changed = s.track.id != lastTrackId_;
+                    bool glide = !changed && st.isPlaying && s.isPlaying;
+                    int shown = progress();
                     st = s;
+                    // Small disagreements are eased in (always still moving forward);
+                    // big ones (a seek on another device) jump.
+                    uint64_t t = util::nowMs();
+                    int err = shown - st.progressNow(t);
+                    corrMs_ = glide && err > -1200 && err < 1000 ? err : 0;
+                    corrAtMs_ = t;
                     if (volumeShown >= 0 && util::nowMs() > volumeHudUntil) volumeShown = -1;
                     if (changed) onTrackChanged();
                 }
@@ -147,6 +162,7 @@ void PlayerModel::togglePlay()
     if (wasPlaying && !st.canPause) return;
     // optimistic
     st.progressMs = progress();
+    corrMs_ = 0;
     st.sampledAtMs = util::nowMs();
     st.isPlaying = !wasPlaying;
     if (wasPlaying) runCommand("play", [](ApiError& e) { return api::pause(e); });
@@ -177,6 +193,7 @@ void PlayerModel::seek(int ms)
     if (st.track.durationMs > 0 && ms > st.track.durationMs - 500) ms = st.track.durationMs - 500;
     st.progressMs = ms;
     st.sampledAtMs = util::nowMs();
+    corrMs_ = 0;
     runCommand("seek", [ms](ApiError& e) { return api::seek(ms, e); });
 }
 

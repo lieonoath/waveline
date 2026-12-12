@@ -101,6 +101,12 @@ private:
     int pendingVolume_ = -1;
     uint64_t volumeSendAt_ = 0;
     uint64_t trackEndPollDone_ = 0;
+    // When a poll disagrees a little with where we thought the song was, ease into the new
+    // position instead of jumping, so lyrics don't jitter: progress() adds corrMs_, fading
+    // to 0 over kCorrFadeMs.
+    int corrMs_ = 0;
+    uint64_t corrAtMs_ = 0;
+    static constexpr int kCorrFadeMs = 1500;
 };
 
 // ---- lyrics model ----------------------------------------------------------------------------
